@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { buildStandingsText, playedIds, teamRosters } from "@/lib/standingsText";
 import StandingsImage from "@/components/StandingsImage";
 import { Card } from "@/components/ui";
-import type { EventSummary, GameEvent, GamePlayer, GameSession } from "@/types/games";
+import type { EventSummary, ExternalGame, GameEvent, GamePlayer, GameSession } from "@/types/games";
 import type { Youth } from "@/types";
 
 /**
@@ -14,6 +14,7 @@ import type { Youth } from "@/types";
 export default function FinalStandings({
   event,
   sessions,
+  externalGames = [],
   summary,
   youths,
   canEdit,
@@ -21,6 +22,7 @@ export default function FinalStandings({
 }: {
   event: GameEvent;
   sessions: GameSession[];
+  externalGames?: ExternalGame[]; // outdoor games, whose teams count too
   summary: EventSummary;
   youths: Youth[];
   canEdit: boolean;
@@ -35,16 +37,16 @@ export default function FinalStandings({
 
   // Present, not hosting, and not on a side in any game.
   const people: GamePlayer[] = useMemo(() => {
-    const onSide = playedIds(sessions);
+    const onSide = playedIds(sessions, externalGames);
     const fromYouths = (event.presentIds ?? [])
       .map((id) => youths.find((y) => y.id === id))
       .filter((y): y is Youth => !!y)
       .map((y) => ({ id: y.id, name: y.name }));
     return [...fromYouths, ...(event.guests ?? [])].filter((p) => !hostIds.has(p.id) && !onSide.has(p.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessions, youths, event.presentIds, event.guests, event.hosts]);
+  }, [sessions, externalGames, youths, event.presentIds, event.guests, event.hosts]);
 
-  const rosters = useMemo(() => teamRosters(summary, sessions, late, people), [summary, sessions, late, people]);
+  const rosters = useMemo(() => teamRosters(summary, sessions, late, people, externalGames), [summary, sessions, externalGames, late, people]);
   const teamNames = [...new Set(rosters.map((t) => t.row.name))];
   // The same standings under the display names, for the picture and the message.
   const shown = useMemo(() => {

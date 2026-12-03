@@ -190,8 +190,9 @@ export interface ExternalSupport {
 // Manual entries for everything that isn't a per-youth dues payment or a
 // contribution-drive pledge/redemption — one-off purchases, donations,
 // etc. Contributions (pledges, redemptions, external support) are
-// tracked entirely under /contributions and never touch this collection
-// or the financial report — they're recorded and reported separately.
+// tracked entirely under /contributions and never touch this collection.
+// They reach the financial report only through their event's settlement
+// (contributions minus event spending, see lib/eventSettlement.ts).
 export interface Transaction {
   id: string;
   type: "income" | "expense";
@@ -308,8 +309,9 @@ export interface NeededItem {
 }
 
 // /events/{eventId}/expenses/{expenseId} — money actually spent on the
-// event. Kept with the event (like contributions, it never touches the
-// financial report). `budgetItemId` ties it to a line of the event's
+// event. Kept with the event; the financial report only takes the event's
+// net (contributions minus spending) once it has happened — see
+// lib/eventSettlement.ts. `budgetItemId` ties it to a line of the event's
 // budget; spending with no line is shown as "not on the budget".
 export interface EventExpense {
   id: string;
@@ -440,9 +442,24 @@ export interface ActivityLogEntry {
  *   visit        — a letter to the place being visited (e.g. an orphanage)
  *                  asking whether they accept the visit, with a reply slip
  *                  they can fill in and send back.
+ *   invitation   — an invitation to the event, sent to other churches,
+ *                  communities or individuals. One letter is printed for each
+ *                  recipient on the list (see `invitees`).
  * ---------------------------------------------------------------------- */
 
-export type EventDocumentKind = "proposal" | "sponsorship" | "visit";
+export type EventDocumentKind = "proposal" | "sponsorship" | "visit" | "invitation";
+
+// Who an invitation can go to. "general" is a copy addressed "To whom it may concern,". A church or community is written to through a
+// person in it (e.g. "The Pastor-in-Charge"); an individual is written to by name.
+export type InviteeType = "church" | "community" | "individual" | "general";
+
+export interface Invitee {
+  id: string;
+  type: InviteeType;
+  name: string; // the church or community's name, or the person's name
+  addressedTo?: string; // church/community only: who the letter opens to, e.g. "The Pastor-in-Charge"
+  address?: string; // optional, printed under the name
+}
 
 // "draft" while it's being written; "signed" once it's been finalised, at
 // which point a sponsorship request freezes the budget it was sent with.
@@ -488,6 +505,8 @@ export interface EventDocument {
   recipientName?: string;
   recipientOrganisation?: string;
   recipientAddress?: string;
+  // Invitation only: everyone a letter is printed for.
+  invitees?: Invitee[];
   cashRequested?: number | null; // ₦ asked for in cash; null/absent = none
   // Which of the event's needed items this letter asks for (picked by
   // checkbox from the event's list).

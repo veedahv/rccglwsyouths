@@ -6,7 +6,7 @@ import HowToPlay from "@/components/HowToPlay";
 import CoupleGrid from "@/components/CoupleGrid";
 import { GameTag, QuizBoard, RoundView, Scoreboard } from "@/components/GameBoard";
 import { GameResult } from "@/components/ResultCard";
-import { GAME_LABEL, hasStarted } from "@/types/games";
+import { GAME_LABEL, gameName, hasStarted } from "@/types/games";
 import { turnSide } from "@/lib/games";
 import type { RoundTimer } from "@/lib/useRoundTimer";
 import type { EventSummary, GameKind, GameSession, Lineup } from "@/types/games";
@@ -273,7 +273,7 @@ function LineupTable({ lineup, large, final, showTitle, bare }: { lineup: Lineup
               {byGame &&
                 lineup.games.map((g) => (
                   <th key={g.id} className={`${cell} text-right font-semibold normal-case tracking-normal`}>
-                    {GAME_LABEL[g.game]}
+                    {gameName(g)}
                   </th>
                 ))}
               <th className={`${cell} text-right font-semibold`}>Total</th>
@@ -337,8 +337,9 @@ export function OverallBoard({ summary, large, final, bare }: { summary: EventSu
             {results.map((r) => (
               <li key={r.id} className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-4 ${large ? "py-4 text-2xl" : "py-2.5 text-sm"}`}>
                 <span className="min-w-0 flex-1 font-medium">
-                  {GAME_LABEL[r.game]}
+                  {gameName(r)}
                   <span className="ml-2 text-xs font-normal text-muted">{r.lineup}</span>
+                  {r.detail && <span className="block text-xs font-normal text-muted">{r.detail}</span>}
                 </span>
                 <span className={r.winners.length ? "font-display font-semibold text-rccg-green-700" : "text-muted"}>
                   {r.status !== "finished"

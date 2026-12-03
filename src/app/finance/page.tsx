@@ -80,11 +80,13 @@ function YearlySummaryCard({ report }: { report: YearlyReport }) {
         <Stat label="Balance" value={naira(report.closingBalance)} tone="purple" />
       </div>
       <p className="mt-4 text-xs text-muted">
-        Doesn't include contributions (pledges, payments and external support). Those are tracked on the{" "}
+        Contributions (pledges, payments and external support) and event spending aren't counted line by line; they
+        are tracked on the{" "}
         <Link href="/contributions" className="link">
           Contributions
         </Link>{" "}
-        pages.
+        pages and each event's page. Once an event has happened, only the difference reaches the purse: spending
+        beyond what was contributed goes out, and money left over from contributions comes back in.
       </p>
     </Card>
   );

@@ -205,8 +205,9 @@ async function loadGames(year: number, churchEvents: Awaited<ReturnType<typeof l
 
   for (const event of finished) {
     const eventSessions = sessions.filter((s) => s.eventId === event.id);
-    const summary = summarizeEvent(eventSessions);
-    outdoor += (await listExternalGames(event.id)).filter((g) => g.status === "finished").length;
+    const finishedOutdoor = (await listExternalGames(event.id)).filter((g) => g.status === "finished");
+    const summary = summarizeEvent(eventSessions, finishedOutdoor); // outdoor games count for the team wins too
+    outdoor += finishedOutdoor.length;
 
     let champion: string | undefined;
     for (const l of summary.lineups) {

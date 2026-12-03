@@ -18,6 +18,11 @@ export const GAME_LABEL: Record<GameKind, string> = {
   relay: "Bible Relay",
 };
 
+/** What a game is called in a list: a quiz game by its kind, an outdoor game by its own name. */
+export function gameName(g: { game: GameKind | "external"; title?: string }): string {
+  return g.game === "external" ? g.title || "Outdoor game" : GAME_LABEL[g.game];
+}
+
 /** Has the game been started? Older sessions have no flag and count as started. */
 export function hasStarted(session: { started?: boolean }): boolean {
   return session.started === true;
@@ -314,7 +319,8 @@ export interface LineupRow {
 export interface Lineup {
   key: string;
   label: string; // e.g. "Boys vs Girls"
-  games: { id: string; title: string; game: GameKind }[];
+  // "external" is an outdoor game (football, the egg race…); its name is in `title`.
+  games: { id: string; title: string; game: GameKind | "external" }[];
   rows: LineupRow[];
   winners: string[]; // everyone tied for first, or none if nobody scored
 }
@@ -322,7 +328,11 @@ export interface Lineup {
 /** How one game ended, for the "game by game" list. */
 export interface GameResult {
   id: string;
-  game: GameKind;
+  game: GameKind | "external";
+  /** An outdoor game's own name ("Football"). Quiz games are named by their kind. */
+  title?: string;
+  /** A line under the result, e.g. the podium of a race: "1st Ada · 2nd Bayo". */
+  detail?: string;
   lineup: string;
   status: GameStatus;
   winners: string[];

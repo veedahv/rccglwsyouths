@@ -2,13 +2,21 @@
 
 import { useState } from "react";
 import SignaturePad from "@/components/SignaturePad";
-import { newId } from "@/lib/eventDocuments";
+import {
+  DEFAULT_ADDRESSED_TO,
+  INVITEE_TYPE_LABEL,
+  inviteeLabel,
+  newId,
+  newInvitee,
+} from "@/lib/eventDocuments";
 import { formatDate, todayISO } from "@/lib/format";
 import type {
   DocumentContact,
   DocumentSection,
   DocumentSignatory,
   ExcoMember,
+  Invitee,
+  InviteeType,
   NeededItem,
 } from "@/types";
 
@@ -399,6 +407,194 @@ export function SignatoriesEditor({
               ))}
             </select>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------- invitees ------------------------------ */
+
+const INVITEE_TYPES: InviteeType[] = ["church", "community", "individual", "general"];
+// "General" has no name to type, so it makes no sense for a pasted list of names.
+const BULK_TYPES: InviteeType[] = ["church", "community", "individual"];
+
+/**
+ * Everyone an invitation is printed for. Each row says what kind of
+ * recipient it is (church, community or individual) with a select; a church
+ * or community is written to through a person ("The Youth President/Leader"),
+ * an individual by name. Several can be pasted in at once, one per line.
+ */
+export function InviteesEditor({
+  invitees,
+  canEdit,
+  onChange,
+  onPreview,
+  onDownload,
+  busyId,
+}: {
+  invitees: Invitee[];
+  canEdit: boolean;
+  onChange: (invitees: Invitee[]) => void;
+  /** Opens one recipient's letter for printing. */
+  onPreview: (invitee: Invitee) => void;
+  onDownload: (invitee: Invitee) => void;
+  /** The recipient whose letter is being prepared right now. */
+  busyId: string | null;
+}) {
+  const [bulkType, setBulkType] = useState<InviteeType>("church");
+  const [bulkText, setBulkText] = useState("");
+  const [showBulk, setShowBulk] = useState(false);
+
+  function update(id: string, patch: Partial<Invitee>) {
+    onChange(invitees.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  }
+
+  function addBulk() {
+    const names = bulkText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (names.length === 0) return;
+    onChange([...invitees, ...names.map((n) => newInvitee(bulkType, n))]);
+    setBulkText("");
+    setShowBulk(false);
+  }
+
+  return (
+    <div className="space-y-3">
+      {invitees.length === 0 && <p className="text-sm text-muted">No one added yet.</p>}
+      {invitees.map((i, index) => (
+        <div key={i.id} className="rounded-lg border border-line p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="num w-6 text-sm text-muted">{index + 1}.</span>
+            <select
+              value={i.type}
+              onChange={(e) => update(i.id, { type: e.target.value as InviteeType })}
+              disabled={!canEdit}
+              aria-label="Type of recipient"
+              className="input w-56"
+            >
+              {INVITEE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {INVITEE_TYPE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+            {i.type === "general" ? (
+              <p className="min-w-[12rem] flex-1 text-sm text-muted">
+                Opens “To whom it may concern,” with no name or address.
+              </p>
+            ) : (
+            <input
+              value={i.name}
+              onChange={(e) => update(i.id, { name: e.target.value })}
+              disabled={!canEdit}
+              placeholder={i.type === "individual" ? "Name, e.g. Pastor Bello" : i.type === "church" ? "Church name" : "Community name"}
+              aria-label="Name"
+              className="input min-w-[12rem] flex-1"
+            />
+            )}
+            {(i.type === "church" || i.type === "community") && (
+              <input
+                value={i.addressedTo ?? ""}
+                onChange={(e) => update(i.id, { addressedTo: e.target.value })}
+                disabled={!canEdit}
+                placeholder={DEFAULT_ADDRESSED_TO[i.type]}
+                aria-label="Letter is addressed to"
+                className="input min-w-[10rem] flex-1"
+              />
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 pl-8">
+            {i.type !== "general" ? (
+              <input
+                value={i.address ?? ""}
+                onChange={(e) => update(i.id, { address: e.target.value })}
+                disabled={!canEdit}
+                placeholder="Address (optional)"
+                aria-label="Address"
+                className="input min-w-[12rem] flex-1"
+              />
+            ) : (
+              <span className="flex-1" />
+            )}
+            <button
+              type="button"
+              onClick={() => onPreview(i)}
+              disabled={busyId !== null}
+              className="btn-secondary btn-sm"
+              aria-label={`Preview the letter to ${inviteeLabel(i)}`}
+            >
+              {busyId === i.id ? "Preparing…" : "Preview"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onDownload(i)}
+              disabled={busyId !== null}
+              className="btn-secondary btn-sm"
+              aria-label={`Download the letter to ${inviteeLabel(i)}`}
+            >
+              PDF
+            </button>
+            {canEdit && (
+              <button type="button" onClick={() => onChange(invitees.filter((x) => x.id !== i.id))} className="btn-ghost-danger">
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+
+      {canEdit && !showBulk && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => onChange([...invitees, newInvitee("church")])} className="btn-secondary btn-sm">
+            Add a recipient
+          </button>
+          <button type="button" onClick={() => onChange([...invitees, newInvitee("general")])} className="btn-secondary btn-sm">
+            Add a general letter
+          </button>
+          <button type="button" onClick={() => setShowBulk(true)} className="btn-secondary btn-sm">
+            Add several at once
+          </button>
+        </div>
+      )}
+
+      {canEdit && showBulk && (
+        <div className="space-y-2 rounded-lg border border-dashed border-line p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-sm text-muted" htmlFor="bulk-type">
+              These are all
+            </label>
+            <select
+              id="bulk-type"
+              value={bulkType}
+              onChange={(e) => setBulkType(e.target.value as InviteeType)}
+              className="input w-40"
+            >
+              {BULK_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {INVITEE_TYPE_LABEL[t]}s
+                </option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            value={bulkText}
+            onChange={(e) => setBulkText(e.target.value)}
+            rows={5}
+            placeholder={"One name per line, e.g.\nRCCG Grace Parish\nRCCG Mount Zion"}
+            aria-label="Names, one per line"
+            className="input"
+          />
+          <div className="flex gap-2">
+            <button type="button" onClick={addBulk} disabled={!bulkText.trim()} className="btn-primary btn-sm">
+              Add to the list
+            </button>
+            <button type="button" onClick={() => setShowBulk(false)} className="btn-secondary btn-sm">
+              Cancel
+            </button>
+          </div>
         </div>
       )}
     </div>

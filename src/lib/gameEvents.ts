@@ -15,13 +15,14 @@ import {
 import { db } from "./firebase";
 import { parseISODate } from "./format";
 import { linkEventGames } from "./events";
-import { deleteExternalGame, listExternalGames } from "./externalGames";
+import { deleteExternalGame, externalHasStarted, leadingTeams, listExternalGames, raceDetail, raceOutcome, raceWinners, rankTeams, scorerLine, topScorersOf } from "./externalGames";
 import { deleteSession, newOverlayKey, sideTotal, updateSession, winners, writeOverlay } from "./games";
 import { MODE_LABEL, hasStarted } from "@/types/games";
 import type {
   EventOverlay,
   EventSummary,
   EventView,
+  ExternalGame,
   FitnessSession,
   GameEvent,
   GameKind,
@@ -86,48 +87,117 @@ function rankRows(rows: Omit<LineupRow, "rank">[]): LineupRow[] {
   });
 }
 
-/** Adds up every game that has been started, grouped by who played. Pass the event's games in the order they were created. */
-export function summarizeEvent(sessions: GameSession[]): EventSummary {
-  const ordered = sessions.filter(hasStarted).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+/**
+ * Which lineup an outdoor game with teams belongs to. Boys vs Girls (made with "by gender") join the
+ * Boys vs Girls games; other teams join the games played by teams with the same names, just like quiz games.
+ */
+function externalLineupOf(game: ExternalGame): { key: string; label: string; identity: (side: GameSide) => string } {
+  const sides = game.sides ?? [];
+  const ids = sides.map((s) => s.id).sort().join("|");
+  if (ids === "boys|girls") return { key: "gender", label: MODE_LABEL.gender, identity: (side) => side.id };
+  const names = sides.map((s) => s.name.trim().toLowerCase()).sort();
+  return {
+    key: `teams:${names.join("|")}`,
+    label: sides.map((s) => s.name).join(" vs "),
+    identity: (side) => side.name.trim().toLowerCase(),
+  };
+}
+
+/**
+ * Adds up every game that has been started, grouped by who played. Pass the event's games in the order they
+ * were created. Outdoor games count too: a game with teams (football) adds each team's score to that team's
+ * total, next to any quiz games the same teams played; a race (rounds with places) is listed in the game by game
+ * results with its podium.
+ */
+export function summarizeEvent(sessions: GameSession[], externalGames: ExternalGame[] = []): EventSummary {
+  type Item = { at: string; session: GameSession; external?: undefined } | { at: string; external: ExternalGame; session?: undefined };
+  const items: Item[] = [
+    ...sessions.filter(hasStarted).map((session): Item => ({ at: session.createdAt, session })),
+    ...externalGames.filter(externalHasStarted).map((external): Item => ({ at: external.createdAt, external })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
   const lineups = new Map<string, Lineup>();
   const results: GameResult[] = [];
 
-  for (const session of ordered) {
-    const { key, label, identity } = lineupOf(session);
+  function lineupFor(key: string, label: string): Lineup {
     let lineup = lineups.get(key);
     if (!lineup) {
       lineup = { key, label, games: [], rows: [], winners: [] };
       lineups.set(key, lineup);
     }
-    lineup.games.push({ id: session.id, title: session.title, game: session.game });
-    for (const side of session.sides) {
-      const id = identity(side);
-      let row = lineup.rows.find((r) => r.id === id);
-      if (!row) {
-        row = {
-          id,
-          name: side.name,
-          ...(side.members.length > 1 ? { members: side.members.map((m) => m.name).join(", ") } : {}),
-          total: 0,
-          perGame: {},
-          rank: 0,
-        };
-        lineup.rows.push(row);
-      }
-      const points = sideTotal(session, side.id);
-      row.perGame[session.id] = points;
-      row.total += points;
+    return lineup;
+  }
+
+  function addRow(lineup: Lineup, id: string, side: GameSide, gameId: string, points: number) {
+    let row = lineup.rows.find((r) => r.id === id);
+    if (!row) {
+      row = {
+        id,
+        name: side.name,
+        ...(side.members.length > 1 ? { members: side.members.map((m) => m.name).join(", ") } : {}),
+        total: 0,
+        perGame: {},
+        rank: 0,
+      };
+      lineup.rows.push(row);
+    }
+    row.perGame[gameId] = points;
+    row.total += points;
+  }
+
+  for (const item of items) {
+    if (item.session) {
+      const session = item.session;
+      const { key, label, identity } = lineupOf(session);
+      const lineup = lineupFor(key, label);
+      lineup.games.push({ id: session.id, title: session.title, game: session.game });
+      for (const side of session.sides) addRow(lineup, identity(side), side, session.id, sideTotal(session, side.id));
+
+      const won = winners(session);
+      results.push({
+        id: session.id,
+        game: session.game,
+        lineup: label,
+        status: session.status,
+        winners: won.map((w) => w.name),
+        topPoints: won.length ? sideTotal(session, won[0].id) : 0,
+      });
+      continue;
     }
 
-    const won = winners(session);
-    results.push({
-      id: session.id,
-      game: session.game,
-      lineup: label,
-      status: session.status,
-      winners: won.map((w) => w.name),
-      topPoints: won.length ? sideTotal(session, won[0].id) : 0,
-    });
+    const game = item.external;
+    if (game.format === "teams") {
+      const { key, label, identity } = externalLineupOf(game);
+      const lineup = lineupFor(key, label);
+      lineup.games.push({ id: game.id, title: game.title, game: "external" });
+      for (const side of game.sides ?? []) addRow(lineup, identity(side), side, game.id, game.scores?.[side.id] ?? 0);
+      const ranked = rankTeams(game);
+      results.push({
+        id: game.id,
+        game: "external",
+        title: game.title,
+        lineup: label,
+        status: game.status,
+        winners: leadingTeams(game).map((s) => s.name),
+        topPoints: ranked[0]?.score ?? 0,
+        // Only when someone turned on "track who scored" for this game and named at least one scorer.
+        ...(game.trackScorers && scorerLine(game) ? { detail: `⚽ ${scorerLine(game)}` } : {}),
+      });
+    } else {
+      // A final (a round called Final) decides the race; without one, every round's winner is shown.
+      const outcome = raceOutcome(game);
+      const rounds = game.rounds?.length ?? 0;
+      const detail = raceDetail(outcome);
+      results.push({
+        id: game.id,
+        game: "external",
+        title: game.title,
+        lineup: rounds === 1 ? "1 round" : `${rounds} rounds`,
+        status: game.status,
+        winners: raceWinners(outcome),
+        topPoints: 0,
+        ...(detail ? { detail } : {}),
+      });
+    }
   }
 
   const out = [...lineups.values()].map((lineup) => {
@@ -135,7 +205,8 @@ export function summarizeEvent(sessions: GameSession[]): EventSummary {
     const best = rows[0]?.total ?? 0;
     return { ...lineup, rows, winners: best > 0 ? rows.filter((r) => r.rank === 1).map((r) => r.name) : [] };
   });
-  return { lineups: out, results };
+  const topScorers = topScorersOf(items.flatMap((i) => (i.external ? [i.external] : [])));
+  return { lineups: out, results, ...(topScorers.length ? { topScorers } : {}) };
 }
 
 /** The same sides as an earlier game, so the next game can reuse them without picking players again. */
@@ -197,7 +268,12 @@ async function fetchEventSessions(eventId: string): Promise<GameSession[]> {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-function overlayFor(event: GameEvent, view: "cover" | "standings" | "final", sessions: GameSession[]): EventOverlay {
+function overlayFor(
+  event: GameEvent,
+  view: "cover" | "standings" | "final",
+  sessions: GameSession[],
+  externalGames: ExternalGame[] = []
+): EventOverlay {
   return {
     kind: "event",
     view,
@@ -206,7 +282,7 @@ function overlayFor(event: GameEvent, view: "cover" | "standings" | "final", ses
     venue: event.venue,
     plannedGames: event.plannedGames,
     hosts: event.hosts?.map((h) => h.name),
-    summary: summarizeEvent(sessions),
+    summary: summarizeEvent(sessions, externalGames),
   };
 }
 
@@ -326,7 +402,9 @@ export async function writeEventOverlay(event: GameEvent, sessions?: GameSession
       await writeOverlay(event.overlayKey, { ...active, overlayKey: event.overlayKey, eventTitle: event.title });
     } else {
       const view = event.view === "standings" || event.view === "final" ? event.view : "cover";
-      await setDoc(doc(db, "gameOverlays", event.overlayKey), clean(overlayFor(event, view, all)));
+      // The outdoor games count in the overall result too.
+      const external = await listExternalGames(event.id).catch(() => [] as ExternalGame[]);
+      await setDoc(doc(db, "gameOverlays", event.overlayKey), clean(overlayFor(event, view, all, external)));
     }
     return { overlayOk: true };
   } catch {

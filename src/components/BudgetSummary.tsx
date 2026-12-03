@@ -8,6 +8,13 @@ export function signedNaira(n: number): string {
   return n < 0 ? `-${naira(Math.abs(n))}` : naira(n);
 }
 
+function balanceHint(balance: number, hasHappened: boolean): string {
+  if (balance === 0) return "Contributed minus spent";
+  const amount = naira(Math.abs(balance));
+  if (balance < 0) return hasHappened ? `${amount} paid from the youth purse` : `${amount} will come from the youth purse`;
+  return hasHappened ? `${amount} returned to the youth purse` : `${amount} will return to the youth purse`;
+}
+
 function Tile({ accent, children }: { accent: string; children: ReactNode }) {
   return <div className={`rounded-xl border border-line border-t-4 bg-white p-4 ${accent}`}>{children}</div>;
 }
@@ -20,11 +27,14 @@ function Tile({ accent, children }: { accent: string; children: ReactNode }) {
 export default function BudgetSummary({
   money,
   hasContribution,
+  hasHappened,
   itemsCovered,
   itemsTotal,
 }: {
   money: EventMoney;
   hasContribution: boolean;
+  /** Once the event day has come, the balance is settled with the youth purse. */
+  hasHappened: boolean;
   itemsCovered: number;
   itemsTotal: number;
 }) {
@@ -64,7 +74,7 @@ export default function BudgetSummary({
             label="Balance"
             value={signedNaira(balance)}
             tone={balance < 0 ? "red" : "green"}
-            hint={balance < 0 ? "Spent beyond what was contributed" : "Contributed minus spent"}
+            hint={balanceHint(balance, hasHappened)}
           />
         </Tile>
         <Tile accent="border-t-rccg-purple-600">

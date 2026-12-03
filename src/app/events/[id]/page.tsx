@@ -278,6 +278,7 @@ function EventDetailInner({ id }: { id: string }) {
         <BudgetSummary
           money={money}
           hasContribution={!!contribution}
+          hasHappened={hasHappened}
           itemsCovered={itemsResult.coveredCount}
           itemsTotal={itemsResult.checks.length}
         />

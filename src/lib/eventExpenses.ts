@@ -14,8 +14,9 @@ import type { EventExpense, PaymentMethod } from "@/types";
 
 /* ---------------------------------------------------------------------------
  * Money spent on an event lives at /events/{eventId}/expenses/{id}. It is
- * tracked with the event and never touches the financial report, the same
- * way contributions are kept separate.
+ * tracked with the event, not entered in the financial report one by one.
+ * Once the event day has come, the report only takes the difference between
+ * what was contributed and what was spent (see lib/eventSettlement.ts).
  * ------------------------------------------------------------------------ */
 
 function expensesCol(eventId: string) {

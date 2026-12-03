@@ -65,7 +65,7 @@ export default function EventDocuments({ event, documents, excos, createdBy, can
       {documents.length === 0 ? (
         <EmptyState
           title="No proposal or letters yet"
-          description="A proposal makes the case for the event. A sponsorship request asks for support and includes the budget and what is needed. A visit letter asks the place you are visiting whether they accept."
+          description="A proposal makes the case for the event. A sponsorship request asks for support and includes the budget and what is needed. A visit letter asks the place you are visiting whether they accept. An invitation goes to other churches, communities or individuals, with a letter printed for each."
         />
       ) : (
         <ul className="divide-y divide-line/70 rounded-lg border border-line">
@@ -73,12 +73,17 @@ export default function EventDocuments({ event, documents, excos, createdBy, can
             <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
               <div className="min-w-0">
                 <Link href={`/events/${event.id}/documents/${d.id}`} className="link">
-                  {d.kind !== "proposal" && d.recipientName
-                    ? `${DOCUMENT_KIND_LABEL[d.kind]} to ${d.recipientName}`
+                  {d.kind === "sponsorship" || d.kind === "visit"
+                    ? d.recipientName
+                      ? `${DOCUMENT_KIND_LABEL[d.kind]} to ${d.recipientName}`
+                      : d.title
                     : d.title}
                 </Link>
                 <p className="text-xs text-muted">
-                  {DOCUMENT_KIND_LABEL[d.kind]} · {formatDate(d.documentDate)}
+                  {DOCUMENT_KIND_LABEL[d.kind]}
+                  {d.kind === "invitation" && ` · ${d.invitees?.length ?? 0} ${(d.invitees?.length ?? 0) === 1 ? "recipient" : "recipients"}`}
+                  {" · "}
+                  {formatDate(d.documentDate)}
                 </p>
               </div>
               <Badge tone={d.status === "signed" ? "green" : "amber"} dot>
@@ -101,6 +106,9 @@ export default function EventDocuments({ event, documents, excos, createdBy, can
           </button>
           <button type="button" onClick={() => openAsk("visit")} disabled={creating} className="btn-secondary btn-sm">
             Letter asking to visit
+          </button>
+          <button type="button" onClick={() => create("invitation")} disabled={creating} className="btn-secondary btn-sm">
+            Invitation letters
           </button>
         </div>
       )}

@@ -8,7 +8,8 @@ import {
   ordinal,
   playedInRounds,
   playersFor,
-  podium,
+  podiumText,
+  raceOutcome,
   roundWinners,
   togglePlacing,
 } from "@/lib/externalGames";
@@ -26,7 +27,7 @@ export default function ExternalRoundsGame({ game, pool, canEdit, onSave }: Prop
   const players = playersFor(pool, game);
   const rounds = game.rounds ?? [];
   const ran = playedInRounds(rounds);
-  const top = podium(game);
+  const outcome = raceOutcome(game);
 
   // The round being set up
   const [creating, setCreating] = useState(false);
@@ -83,15 +84,20 @@ export default function ExternalRoundsGame({ game, pool, canEdit, onSave }: Prop
 
   return (
     <div className="space-y-4">
-      {top && (
-        <div className="rounded-xl bg-rccg-purple-50 p-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">{top.round.name}</p>
-          <p className="mt-0.5 text-sm font-semibold text-rccg-purple-800">
-            {top.places
-              .slice(0, 3)
-              .map((p) => `${ordinal(p.place)} ${p.player.name}`)
-              .join(" · ")}
-          </p>
+      {outcome && (
+        <div className="space-y-2 rounded-xl bg-rccg-purple-50 p-3">
+          {(outcome.kind === "rounds" && outcome.rounds.length > 1
+            ? outcome.rounds
+            : [outcome.kind === "final" ? { round: outcome.round, places: outcome.places } : outcome.rounds[0]]
+          ).map(({ round, places }) => (
+            <div key={round.id}>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">{round.name}</p>
+              <p className="mt-0.5 text-sm font-semibold text-rccg-purple-800">{podiumText(places, " · ")}</p>
+            </div>
+          ))}
+          {outcome.kind === "rounds" && outcome.rounds.length > 1 && (
+            <p className="text-xs text-muted">The winners of every round. Once there is a Final, only the Final is shown here.</p>
+          )}
         </div>
       )}
 

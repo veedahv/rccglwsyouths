@@ -116,7 +116,7 @@ function EventInner() {
       .catch(() => setError("Couldn't load the youths and questions needed to add a game."));
   }, [canRun]);
 
-  const summary = useMemo(() => summarizeEvent(sessions), [sessions]);
+  const summary = useMemo(() => summarizeEvent(sessions, externalGames), [sessions, externalGames]);
   const lineups = useMemo(
     () => previousLineups(sessions).map(({ label, session }) => ({ label, mode: session.mode, sides: session.sides })),
     [sessions]
@@ -268,7 +268,8 @@ function EventInner() {
 
   const active = event.view === "game" ? sessions.find((s) => s.id === event.activeSessionId) : undefined;
   const screenNow = active ? active.title : VIEW_LABEL[event.view];
-  const playedAny = sessions.some(hasStarted);
+  // Outdoor games count too: an event where every game was outdoors still has a result to show.
+  const playedAny = sessions.some(hasStarted) || summary.results.length > 0;
 
   return (
     <Page size="lg">
@@ -469,13 +470,14 @@ function EventInner() {
 
         <FitnessSessions event={event} canEdit={canRun} />
 
-        <Card title="Overall result" description="Games played by the same sides are added up. Games with different sides are listed on their own.">
+        <Card title="Overall result" description="Games played by the same sides are added up, outdoor games included (a team's score in a game counts as its points). Games with different sides are listed on their own.">
           <OverallBoard summary={summary} final={event.status === "finished"} />
         </Card>
 
         <FinalStandings
           event={shared}
           sessions={sessions}
+          externalGames={externalGames}
           summary={summary}
           youths={youths}
           canEdit={canRun}

@@ -50,6 +50,8 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  // "pending" = anyone who hasn't fully paid or brought what they pledged, so they can be followed up.
+  const [filter, setFilter] = useState<"all" | "pending">("all");
   const [error, setError] = useState<string | null>(null);
 
   const pledgedYouthIds = new Set(pledges.map((p) => p.youthId));
@@ -163,9 +165,19 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
   }
 
   const sorted = [...pledges].sort((a, b) => rawName(a.youthId).localeCompare(rawName(b.youthId)));
+  const isPending = (p: Pledge) => {
+    const status = getPledgeStatus(p);
+    return status === "partial" || status === "unpaid";
+  };
+  const pendingCount = pledges.filter(isPending).length;
+  const byFilter = filter === "pending" ? sorted.filter(isPending) : sorted;
   const visible = search.trim()
-    ? sorted.filter((p) => youthName(p.youthId).toLowerCase().includes(search.trim().toLowerCase()))
-    : sorted;
+    ? byFilter.filter((p) => youthName(p.youthId).toLowerCase().includes(search.trim().toLowerCase()))
+    : byFilter;
+
+  function phoneOf(id: string) {
+    return youths.find((y) => y.id === id)?.phone?.trim() ?? "";
+  }
 
   const totalPledged = pledges.reduce((sum, p) => sum + p.pledgedAmount, 0);
   const totalRedeemed = pledges.reduce((sum, p) => sum + p.redeemedAmount, 0);
@@ -345,15 +357,37 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
         />
       ) : (
         <>
-          {pledges.length > 8 && (
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name…"
-              aria-label="Search pledges by name"
-              className="input mb-3 sm:max-w-xs"
-            />
-          )}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-line bg-white p-0.5" role="group" aria-label="Filter pledges">
+              {(
+                [
+                  ["all", `All (${pledges.length})`],
+                  ["pending", `Pending (${pendingCount})`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setFilter(value)}
+                  aria-pressed={filter === value}
+                  className={`rounded-md px-3 py-1 text-sm font-medium ${
+                    filter === value ? "bg-rccg-purple-800 text-white" : "text-muted hover:text-rccg-purple-800"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {pledges.length > 8 && (
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name…"
+                aria-label="Search pledges by name"
+                className="input sm:max-w-xs"
+              />
+            )}
+          </div>
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="tbl">
               <thead>
@@ -375,7 +409,17 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
                   const dirty = draft !== undefined && draft !== "" && Number(draft) !== p.pledgedAmount;
                   return (
                     <tr key={p.youthId}>
-                      <td className="whitespace-nowrap font-medium">{youthName(p.youthId)}</td>
+                      <td className="whitespace-nowrap">
+                        <span className="font-medium">{youthName(p.youthId)}</span>
+                        {phoneOf(p.youthId) && (
+                          <a
+                            href={`tel:${phoneOf(p.youthId).replace(/\s+/g, "")}`}
+                            className="num block text-xs text-muted hover:text-rccg-purple-800"
+                          >
+                            {phoneOf(p.youthId)}
+                          </a>
+                        )}
+                      </td>
                       <td className="num text-right">
                         {canEdit ? (
                           <div className="flex items-center justify-end gap-1.5">
@@ -464,7 +508,9 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
                 {visible.length === 0 && (
                   <tr>
                     <td colSpan={canEdit ? 7 : 6} className="py-6 text-center text-muted">
-                      No one matches “{search}”.
+                      {search.trim()
+                        ? `No one matches “${search}”${filter === "pending" ? " among those still pending" : ""}.`
+                        : "Everyone has fully paid or brought what they pledged."}
                     </td>
                   </tr>
                 )}

@@ -22,9 +22,16 @@ import {
   loadReportLogos,
   longDate,
 } from "./reportPdf";
-import { documentBudget, documentBudgetTotal, documentItems, DOCUMENT_KIND_LABEL } from "./eventDocuments";
-import { formatTime } from "./format";
-import type { ChurchEvent, DocumentSection, DocumentSignatory, EventDocument } from "@/types";
+import {
+  documentBudget,
+  documentBudgetTotal,
+  documentItems,
+  inviteeAddressLines,
+  fillInvitationText,
+  DOCUMENT_KIND_LABEL,
+} from "./eventDocuments";
+import { formatTime, ordinalDate } from "./format";
+import type { ChurchEvent, DocumentSection, DocumentSignatory, EventDocument, Invitee } from "@/types";
 
 /* ---------------------------------------------------------------------------
  * Proposals and sponsorship requests, on the same letterhead as the
@@ -34,10 +41,15 @@ import type { ChurchEvent, DocumentSection, DocumentSignatory, EventDocument } f
 const BODY_PT = 10;
 const BODY_LINE = 5; // mm per line of body text
 
+/** Printed in green at the foot of every invitation letter. */
+const INVITATION_VERSE = "JESUS CHRIST THE SAME YESTERDAY, AND TODAY, AND FOREVER (HEB. 13:8)";
+
 export interface EventDocumentPdfOptions {
   orgName?: string;
   /** excoId → name, so the agenda can say who is in charge of each item. */
   ownerNames?: Record<string, string>;
+  /** Invitations only: print just this recipient's letter instead of one for everyone. */
+  inviteeId?: string;
 }
 
 /**
@@ -100,8 +112,10 @@ function drawParagraphs(ctx: Ctx, text: string, opts: { size?: number; bold?: bo
 
 function drawSection(ctx: Ctx, section: DocumentSection) {
   if (!section.heading.trim() && !section.body.trim()) return;
-  if (section.heading.trim()) drawSectionTitle(ctx, pdfSafe(section.heading), GREEN, 22);
-  ctx.y += 5;
+  if (section.heading.trim()) {
+    drawSectionTitle(ctx, pdfSafe(section.heading), GREEN, 22);
+    ctx.y += 5;
+  }
   drawParagraphs(ctx, section.body);
   ctx.y += 4;
 }
@@ -452,18 +466,22 @@ function insertionIndex(sections: DocumentSection[], pattern: RegExp): number {
   return sections.length > 1 ? sections.length - 1 : sections.length;
 }
 
-export function buildEventDocumentPdf(
+/**
+ * Draws one complete document starting on the current page. For an
+ * invitation `invitee` is who this copy is for.
+ */
+function drawDocument(
+  ctx: Ctx,
   document: EventDocument,
   event: ChurchEvent,
-  logos: ReportLogos,
-  options: EventDocumentPdfOptions = {}
-): jsPDF {
-  const orgName = options.orgName ?? DEFAULT_ORG_NAME;
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const ctx: Ctx = { doc, y: 0, logos, orgName, runningTitle: "" };
+  options: EventDocumentPdfOptions,
+  invitee?: Invitee
+) {
+  const { doc } = ctx;
   const isSponsorship = document.kind === "sponsorship";
   const isVisit = document.kind === "visit";
-  const isLetter = isSponsorship || isVisit; // addressed to someone, opens "Dear …", ends "Yours faithfully,"
+  const isInvitation = document.kind === "invitation";
+  const isLetter = isSponsorship || isVisit || isInvitation; // addressed to someone, opens "Dear …", ends "Yours faithfully,"
 
   drawLetterhead(ctx, DOCUMENT_KIND_LABEL[document.kind]);
 
@@ -471,16 +489,19 @@ export function buildEventDocumentPdf(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(...MUTED);
-  const dateLine = `${document.ref?.trim() ? `Ref: ${pdfSafe(document.ref.trim())}    ` : ""}${longDate(document.documentDate)}`;
+  const dateLine = `${document.ref?.trim() ? `Ref: ${pdfSafe(document.ref.trim())}    ` : ""}${isInvitation ? ordinalDate(document.documentDate) : longDate(document.documentDate)}`;
   doc.text(dateLine, MARGIN + CONTENT_W, ctx.y, { align: "right" });
   ctx.y += 6;
 
   // Who it's for.
   doc.setTextColor(...INK);
   if (isLetter) {
-    const lines = [document.recipientName, document.recipientOrganisation, ...(document.recipientAddress ?? "").split("\n")]
-      .map((l) => pdfSafe(l ?? "").trim())
-      .filter(Boolean);
+    const addressLines = isInvitation
+      ? invitee
+        ? inviteeAddressLines(invitee)
+        : [] // no recipient on the list yet: a letter with the address left to write in
+      : [document.recipientName, document.recipientOrganisation, ...(document.recipientAddress ?? "").split("\n")];
+    const lines = addressLines.map((l) => pdfSafe(l ?? "").trim()).filter(Boolean);
     doc.setFontSize(BODY_PT);
     lines.forEach((l, i) => {
       doc.setFont("helvetica", i === 0 ? "bold" : "normal");
@@ -489,7 +510,9 @@ export function buildEventDocumentPdf(
     });
     ctx.y += 3;
     doc.setFont("helvetica", "normal");
-    doc.text(`Dear ${salutationFor(document.recipientName)},`, MARGIN, ctx.y);
+    // A church or community opens to the office named ("Dear Sir/Ma"); an individual to their own name.
+    const salutee = isInvitation ? (invitee ? addressLines[0] : "") : document.recipientName;
+    doc.text(invitee?.type === "general" ? "To whom it may concern," : `Dear ${salutationFor(salutee)},`, MARGIN, ctx.y);
     ctx.y += 8;
   } else if (document.submittedTo?.trim()) {
     doc.setFontSize(BODY_PT);
@@ -507,12 +530,18 @@ export function buildEventDocumentPdf(
   doc.setFontSize(13);
   doc.setTextColor(...NAVY);
   const titleLines = doc.splitTextToSize(pdfSafe(document.title.toUpperCase()), CONTENT_W) as string[];
-  doc.text(titleLines, MARGIN, ctx.y);
-  ctx.y += titleLines.length * 5.6 + 2;
-  doc.setDrawColor(...GREEN);
-  doc.setLineWidth(0.5);
-  doc.line(MARGIN, ctx.y, MARGIN + 30, ctx.y);
-  ctx.y += 7;
+  if (isInvitation) {
+    // An invitation's title stands alone, centred, with no rule under it.
+    doc.text(titleLines, MARGIN + CONTENT_W / 2, ctx.y, { align: "center" });
+    ctx.y += titleLines.length * 5.6 + 5;
+  } else {
+    doc.text(titleLines, MARGIN, ctx.y);
+    ctx.y += titleLines.length * 5.6 + 2;
+    doc.setDrawColor(...GREEN);
+    doc.setLineWidth(0.5);
+    doc.line(MARGIN, ctx.y, MARGIN + 30, ctx.y);
+    ctx.y += 7;
+  }
 
   // Event at a glance.
   // A visit letter is addressed to the place being visited, so it doesn't
@@ -522,39 +551,90 @@ export function buildEventDocumentPdf(
     ["Theme", event.theme],
     ["Date and time", event.time ? `${longDate(event.date)}  |  ${formatTime(event.time)}` : longDate(event.date)],
     ...(isVisit ? [] : ([["Venue", event.venue]] as [string, string | undefined][])),
-    ["Expected attendance", event.expectedAttendance],
+    // Guests don't need to be told how many are expected.
+    ...(isInvitation ? [] : ([["Expected attendance", event.expectedAttendance]] as [string, string | undefined][])),
   ];
-  drawFacts(ctx, facts);
+  // An invitation lists the event details further down, between its invitation and its last paragraph.
+  if (!isInvitation) drawFacts(ctx, facts);
 
-  const sections = document.sections;
+  const sections = isInvitation
+    ? document.sections.map((s) => ({ ...s, body: fillInvitationText(s.body, event) }))
+    : document.sections;
   // Where the budget/agenda/contact blocks go: after the section that matches, else just before the closing one.
-  const tablesAt = insertionIndex(
-    sections,
-    isSponsorship ? /support|need|why/i : isVisit ? /^\b$/ : /programme|activit|agenda/i
-  );
+  // An invitation's contact people follow its last paragraph ("…using the contact given below").
+  const tablesAt = isInvitation
+    ? sections.length
+    : insertionIndex(sections, isSponsorship ? /support|need|why/i : isVisit ? /^\b$/ : /programme|activit|agenda/i);
 
   const drawTables = () => {
     if (isSponsorship) {
       if (document.includeBudget !== false) drawBudget(ctx, document, event);
       drawRequest(ctx, document, event);
       drawContacts(ctx, document);
-    } else if (isVisit) {
+    } else if (isVisit || isInvitation) {
       drawContacts(ctx, document);
     } else {
       drawAgenda(ctx, event, options.ownerNames ?? {});
     }
   };
 
+  // Theme, venue, date and time, in the order a guest looks for them.
+  const invitationDetails: [string, string | undefined][] = [
+    ["Theme", event.theme],
+    ["Venue", event.venue],
+    ["Date", ordinalDate(event.date)],
+    ["Time", event.time ? formatTime(event.time) : undefined],
+  ];
+
   sections.forEach((section, i) => {
     if (i === tablesAt) drawTables();
+    // The last paragraph of an invitation is its conclusion; the details come just before it.
+    if (isInvitation && sections.length > 1 && i === sections.length - 1) {
+      drawFacts(ctx, invitationDetails);
+      ctx.y += 3;
+    }
     drawSection(ctx, section);
   });
   if (tablesAt >= sections.length) drawTables();
 
-  drawSignatures(ctx, document.signatories, isLetter ? "Yours faithfully," : "Respectfully submitted by:");
+  drawSignatures(
+    ctx,
+    document.signatories,
+    isInvitation ? "With warm regards," : isLetter ? "Yours faithfully," : "Respectfully submitted by:"
+  );
   if (isVisit && document.includeReplySlip !== false) drawReplySlip(ctx, event);
+}
 
-  drawFooters(doc, orgName);
+export function buildEventDocumentPdf(
+  document: EventDocument,
+  event: ChurchEvent,
+  logos: ReportLogos,
+  options: EventDocumentPdfOptions = {}
+): jsPDF {
+  const orgName = options.orgName ?? DEFAULT_ORG_NAME;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const ctx: Ctx = { doc, y: 0, logos, orgName, runningTitle: "" };
+
+  if (document.kind !== "invitation") {
+    drawDocument(ctx, document, event, options);
+    drawFooters(doc, orgName);
+    return doc;
+  }
+
+  // An invitation is one letter per recipient, each starting on a fresh
+  // page, so they can be printed and handed out separately. Page numbers
+  // count within each letter, not across the whole print run.
+  const all = document.invitees ?? [];
+  const chosen = options.inviteeId ? all.filter((i) => i.id === options.inviteeId) : all;
+  const recipients: (Invitee | undefined)[] = chosen.length > 0 ? chosen : [undefined];
+  const ranges: [number, number][] = [];
+  recipients.forEach((invitee, index) => {
+    if (index > 0) doc.addPage();
+    const from = doc.getNumberOfPages();
+    drawDocument(ctx, document, event, options, invitee);
+    ranges.push([from, doc.getNumberOfPages()]);
+  });
+  drawFooters(doc, orgName, ranges, INVITATION_VERSE);
   return doc;
 }
 
@@ -582,5 +662,6 @@ export async function downloadEventDocumentPdf(
   options: EventDocumentPdfOptions = {}
 ) {
   const pdf = buildEventDocumentPdf(document, event, await loadReportLogos(), options);
-  pdf.save(`${document.kind}-${slug(event.title) || "event"}.pdf`);
+  const who = options.inviteeId ? document.invitees?.find((i) => i.id === options.inviteeId)?.name : undefined;
+  pdf.save(`${document.kind}-${slug(event.title) || "event"}${who ? `-${slug(who)}` : ""}.pdf`);
 }

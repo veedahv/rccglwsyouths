@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { subscribeEvent, subscribeEventSessions, summarizeEvent } from "@/lib/gameEvents";
+import { subscribeExternalGames } from "@/lib/externalGames";
 import { useRoundTimer } from "@/lib/useRoundTimer";
 import RequireAuth from "@/components/RequireAuth";
 import FullscreenButton from "@/components/FullscreenButton";
@@ -11,7 +12,7 @@ import PresentFrame from "@/components/PresentFrame";
 import { EventResult } from "@/components/ResultCard";
 import { EventCover, OverallBoard, SessionBigScreen } from "@/components/EventScreens";
 import { Loading, Notice } from "@/components/ui";
-import type { GameEvent, GameSession } from "@/types/games";
+import type { ExternalGame, GameEvent, GameSession } from "@/types/games";
 
 // The big screen for a whole games event. It only listens: the admin runs
 // everything from /games/events/[id] and /games/[id], and this screen follows.
@@ -21,6 +22,7 @@ function PresentInner() {
   const { id } = useParams<{ id: string }>();
   const [event, setEvent] = useState<GameEvent | null>(null);
   const [sessions, setSessions] = useState<GameSession[]>([]);
+  const [externalGames, setExternalGames] = useState<ExternalGame[]>([]); // the outdoor games count in the overall result too
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,13 +40,14 @@ function PresentInner() {
         }
       ),
       subscribeEventSessions(id, setSessions, () => setError("Couldn't load this event's games.")),
+      subscribeExternalGames(id, setExternalGames, () => setError("Couldn't load this event's outdoor games.")),
     ];
     return () => off.forEach((f) => f());
   }, [id]);
 
   const active = event?.view === "game" ? sessions.find((s) => s.id === event.activeSessionId) : undefined;
   const timer = useRoundTimer(active ?? null);
-  const summary = useMemo(() => summarizeEvent(sessions), [sessions]);
+  const summary = useMemo(() => summarizeEvent(sessions, externalGames), [sessions, externalGames]);
 
   if (loading) {
     return (

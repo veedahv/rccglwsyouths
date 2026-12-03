@@ -263,7 +263,14 @@ function startPage(ctx: Ctx, title: string, isFirst: boolean) {
   drawFullHeader(ctx, title);
 }
 
-export function drawFooters(doc: jsPDF, orgName: string) {
+/**
+ * `ranges` (1-based first and last page of each separate document in the
+ * file) numbers pages within each document instead of across the file, and
+ * leaves the number off a document that is a single page.
+ * `verse` replaces the usual footer with that line, centred in green, and
+ * leaves out the page numbers.
+ */
+export function drawFooters(doc: jsPDF, orgName: string, ranges?: [number, number][], verse?: string) {
   const total = doc.getNumberOfPages();
   const generated = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   for (let i = 1; i <= total; i++) {
@@ -271,11 +278,23 @@ export function drawFooters(doc: jsPDF, orgName: string) {
     doc.setDrawColor(...RULE);
     doc.setLineWidth(0.2);
     doc.line(MARGIN, PAGE_H - 14, PAGE_W - MARGIN, PAGE_H - 14);
+    if (verse) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(...GREEN);
+      doc.text(verse, PAGE_W / 2, PAGE_H - 9.5, { align: "center" });
+      continue;
+    }
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
     doc.text(`${orgName}  |  Generated ${generated}`, MARGIN, PAGE_H - 9.5);
-    doc.text(`Page ${i} of ${total}`, PAGE_W - MARGIN, PAGE_H - 9.5, { align: "right" });
+    const range = ranges?.find(([from, to]) => i >= from && i <= to);
+    if (!range) {
+      doc.text(`Page ${i} of ${total}`, PAGE_W - MARGIN, PAGE_H - 9.5, { align: "right" });
+    } else if (range[1] > range[0]) {
+      doc.text(`Page ${i - range[0] + 1} of ${range[1] - range[0] + 1}`, PAGE_W - MARGIN, PAGE_H - 9.5, { align: "right" });
+    }
   }
 }
 
@@ -470,7 +489,7 @@ function drawIncoming(ctx: Ctx, report: MonthlyReport) {
       { text: longDate(item.date) },
       { text: item.description },
       { amount: item.amount },
-      { text: capitalize(item.method), color: MUTED },
+      { text: item.method ? capitalize(item.method) : item.note ?? "", color: MUTED },
     ]);
   }
 

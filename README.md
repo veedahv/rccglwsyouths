@@ -449,3 +449,37 @@ Not everyone at an event or meeting is a youth. In an attendance checklist, **Ad
 Each guest has **Make a youth** (adds them to the youth list, marks them present here and removes the guest entry) and **Remove**. For people who were already added as youths but were really guests, the youth list has a **Move to guests** action (for people who can manage roles): it takes them off the youth list and keeps them as a guest at every event and meeting they were marked present at. Like Delete, it is refused for anyone with dues payments or a pledge, or who is an exco. **Guests in the games.** When a games event is linked to a church event, the guests marked on that event's attendance carry over to the games page: the "Attendance and hosts" card counts and names them ("38 marked present and 3 guests"), they can be added to games and external games like anyone present (shown as "Name (guest)"), and they are offered as hosts under "Guests present". Their player id comes from the guest's own id, so a guest keeps the same identity in every game they are put into. Games that were not linked still use their own attendance list, as before.
 
 Code: `lib/guests.ts`, `components/AttendanceChecklist.tsx`, `app/youths/page.tsx`. **Deploy the updated `firestore.rules`** (new `guests` rules under events and meetings) before adding guests.
+
+
+## Outdoor games in the overall result
+
+The **Overall result** of a games event (on the event page, the big screen, the OBS overlay and the shared standings picture and message) now counts outdoor games as well as quiz games, so an event where every game was outdoors still has a result.
+- **Games with teams (football, tug of war…)**: each team's score is its points. Teams join the games played by the same sides, exactly like quiz games: the same team names add up in one table with a column per game, and "Boys vs Girls" teams made by gender join the Boys vs Girls games. So Team A scoring 3 in football and 2 in penalties has 5 points.
+- **Races (rounds with places, such as the egg race)** have no team points, so they are listed in "Game by game" with who won (first place of the last round) and the podium, and in the shared message under "Races and other games".
+- A game counts once it has teams with a score (or is marked finished), or a race has places. Games with no teams yet, or still 0 to 0, are left out. Results appear in the order the games were played.
+- The team lists on the shared picture and message include the members of outdoor teams, and the **Standings** and **Final result** buttons are no longer greyed out when only outdoor games have been played.
+- The year in review's team wins count outdoor games too.
+
+Code: `summarizeEvent(sessions, externalGames)` in `lib/gameEvents.ts` (the screens pass the outdoor games in; the overlay loads them when it is written), `externalHasStarted` in `lib/externalGames.ts`, `lib/standingsText.ts`, `components/EventScreens.tsx`.
+
+
+## Who scored (optional, for team games like football)
+
+In an outdoor game with teams, tick **Track who scored** (below the team buttons) to record scorers. It is off for every game unless someone turns it on, since not every group game works that way.
+- With it on, each team gets a **⚽ Who scored?** button that lists that team's players (guests included). Choosing one credits the goal to them and adds one to the team's score.
+- A player's goals show as a chip under the team's score (**Ada ×2**), each with a **−** to take back their latest goal (which also lowers the team's score). The **+** and **−** buttons on the score still work for goals you don't need to name; the team shows "1 goal without a scorer" when some goals have no name.
+- Turning the switch off hides the scorer controls and keeps what was recorded.
+- In the Overall result, a game that tracked scorers lists them under its name ("⚽ Ada 2 · Bayo 1"), and a **Top scorers** list adds up each player's goals across the event's games. It also goes into the shared WhatsApp message. Points work the same either way: the team's score is its points.
+
+The scorers are saved on the outdoor game (`trackScorers`, `scorers`), so there is nothing new to deploy. Code: `scorerTally`, `addScorerPatch`, `removeScorerPatch` and `topScorersOf` in `lib/externalGames.ts`, `components/ExternalTeamsGame.tsx`, `components/EventScreens.tsx`.
+
+
+## Races with rounds: who is shown as the winner
+
+For a game played in rounds (the egg race, relays), the result no longer shows only the last round:
+- **No final**: every round that has places is shown with its own winners. The one-line result, the Overall result and the shared message read "Round 1: Ada · Round 2: Chi · Round 3: Fola", and the game's summary box lists each round's podium.
+- **With a final**: only the final's places count. A round named **Final** (also "Grand final" or "The final", but not a semi-final or quarter-final) decides the race, and its winner and podium are the result. The earlier rounds stay on the game's page but are no longer listed as winners.
+- A Final with no places yet doesn't hide the other rounds: they stay shown until the final has places.
+- Someone who wins two rounds is named once in the list of winners. A race with a single round shows that round's podium, as before.
+
+The rule is `raceOutcome` in `lib/externalGames.ts`, used by the game's summary box, the one-line result, the Overall result and the shared message.

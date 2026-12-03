@@ -11,7 +11,7 @@ import {
   orderBy,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { todayISO } from "./format";
+import { formatTime, ordinalDate, todayISO } from "./format";
 import { budgetTotal } from "./events";
 import type {
   BudgetItem,
@@ -21,6 +21,8 @@ import type {
   EventDocument,
   EventDocumentKind,
   ExcoMember,
+  Invitee,
+  InviteeType,
   NeededItem,
 } from "@/types";
 
@@ -32,7 +34,45 @@ export const DOCUMENT_KIND_LABEL: Record<EventDocumentKind, string> = {
   proposal: "Proposal",
   sponsorship: "Sponsorship request",
   visit: "Visit request",
+  invitation: "Invitation",
 };
+
+export const INVITEE_TYPE_LABEL: Record<InviteeType, string> = {
+  church: "Church",
+  community: "Community",
+  individual: "Individual",
+  general: "General (To whom it may concern)",
+};
+
+/** Who a letter to a church or community opens to, until someone more specific is named. */
+export const DEFAULT_ADDRESSED_TO: Record<"church" | "community", string> = {
+  church: "The Youth President/Leader",
+  community: "The Leader",
+};
+
+export function newInvitee(type: InviteeType = "church", name = ""): Invitee {
+  return { id: newId(), type, name: name.trim() };
+}
+
+/** "Church of Grace" for a church or community, the person's name for an individual. */
+export function inviteeLabel(i: Invitee): string {
+  if (i.type === "general") return "General letter";
+  return i.name.trim() || `Unnamed ${INVITEE_TYPE_LABEL[i.type].toLowerCase()}`;
+}
+
+/**
+ * The lines printed above "Dear …" for one recipient. A church or community
+ * is written to through the person named (or the default for its type) with
+ * its own name under that; an individual is just their name.
+ */
+export function inviteeAddressLines(i: Invitee): string[] {
+  if (i.type === "general") return []; // opens "To whom it may concern," with no address block
+  const lines =
+    i.type === "individual"
+      ? [i.name]
+      : [i.addressedTo?.trim() || DEFAULT_ADDRESSED_TO[i.type], i.name];
+  return [...lines, ...(i.address ?? "").split("\n")].map((l) => l.trim()).filter(Boolean);
+}
 
 export function newId(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -150,6 +190,37 @@ export function visitSections(): DocumentSection[] {
   ];
 }
 
+/**
+ * The sections an invitation letter starts with: plain paragraphs with no
+ * headings, like an ordinary letter. The event's theme, venue, date and time
+ * are listed automatically between the invitation and the last paragraph. {event}, {date}, {time} and {venue} are
+ * filled in from the event when the letter is printed (see
+ * fillInvitationText), so changing the event's date never leaves a stale letter.
+ * The same letter is printed for every recipient.
+ */
+export function invitationSections(): DocumentSection[] {
+  return [
+    section("", "Greetings to you in the name of our Lord, Jesus Christ."),
+    section(
+      "",
+      "We, the entire Youth Department of Living Water Sanctuary Area, hereby invite you and your youths to our {event}. The details are given below."
+    ),
+    section(
+      "",
+      "We would love to have you and your youths here with us. Kindly let us know if you will be able to join us, using the contact given below."
+    ),
+  ];
+}
+
+/** Fills {event}, {date}, {time} and {venue} in an invitation's text from the event as it is now. */
+export function fillInvitationText(text: string, event: ChurchEvent): string {
+  return text
+    .replace(/\{event\}/gi, event.title)
+    .replace(/\{date\}/gi, ordinalDate(event.date))
+    .replace(/\{time\}/gi, formatTime(event.time) || "a time to be announced")
+    .replace(/\{venue\}/gi, event.venue?.trim() || "a venue to be announced");
+}
+
 /** Titles of the people who usually sign: the roles worth pre-filling from the exco list. */
 const SIGNING_ROLES = ["president", "secretary"];
 
@@ -189,6 +260,15 @@ export function newDocumentData(params: {
   };
   if (kind === "proposal") {
     return { ...base, title: `Proposal for ${event.title}`, sections: proposalSections() };
+  }
+  if (kind === "invitation") {
+    return {
+      ...base,
+      title: `Invitation to our ${event.title}`,
+      sections: invitationSections(),
+      invitees: [],
+      contacts: [],
+    };
   }
   if (kind === "visit") {
     return {
@@ -242,6 +322,11 @@ export function documentProblems(document: EventDocument, event: ChurchEvent): s
   if (document.signatories.every((s) => !s.name.trim())) problems.push("Add who is signing.");
   if (document.kind === "visit" && !document.recipientName?.trim() && !document.recipientOrganisation?.trim()) {
     problems.push("Say who the letter is addressed to.");
+  }
+  if (document.kind === "invitation") {
+    const invitees = document.invitees ?? [];
+    if (invitees.length === 0) problems.push("Add at least one church, community or individual to invite.");
+    else if (invitees.some((i) => i.type !== "general" && !i.name.trim())) problems.push("Every recipient needs a name.");
   }
   if (document.kind === "sponsorship") {
     if (!document.recipientName?.trim()) problems.push("Say who the request is addressed to.");

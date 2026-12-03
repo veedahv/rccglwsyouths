@@ -15,10 +15,10 @@ export interface YearMoneyFlow {
  * "Money in" / "money out" for a year, sourced from the same
  * generateYearlyReport() the financial report page uses — so the
  * dashboard and the report can never show two different numbers for the
- * same year. This deliberately excludes contributions (pledges,
- * redemptions, external support): those are tracked and reported on
- * their own `/contributions` pages, not folded into the financial
- * report's incoming/outgoing totals.
+ * same year. Contributions (pledges, redemptions, external support) and
+ * event spending are not counted one by one: each event that has happened
+ * adds only its difference (a shortfall paid from the purse goes out, money
+ * left over from contributions comes back in). See lib/eventSettlement.ts.
  */
 export async function getYearMoneyFlow(year: number): Promise<YearMoneyFlow> {
   const report = await generateYearlyReport(year);

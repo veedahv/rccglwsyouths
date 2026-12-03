@@ -23,12 +23,13 @@ import Modal, { ConfirmDialog } from "@/components/Modal";
 import PdfPreview from "@/components/PdfPreview";
 import {
   ContactsEditor,
+  InviteesEditor,
   RequestedItemsPicker,
   SectionsEditor,
   SignatoriesEditor,
 } from "@/components/DocumentEditors";
 import { Page, PageHeader, Card, Badge, Field, Loading, Notice } from "@/components/ui";
-import type { ChurchEvent, EventDocument, ExcoMember } from "@/types";
+import type { ChurchEvent, EventDocument, ExcoMember, Invitee } from "@/types";
 
 function strip(d: EventDocument) {
   const { id, createdAt, createdBy, ...rest } = d;
@@ -51,6 +52,9 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [preview, setPreview] = useState<ArrayBuffer | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  // For an invitation: whose letter the open preview shows (null = every letter), and whose is being prepared.
+  const [previewInviteeId, setPreviewInviteeId] = useState<string | null>(null);
+  const [busyInviteeId, setBusyInviteeId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"reopen" | "delete" | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -104,9 +108,12 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
 
   const isSponsorship = draft.kind === "sponsorship";
   const isVisit = draft.kind === "visit";
-  const isLetter = isSponsorship || isVisit; // addressed to someone
+  const isInvitation = draft.kind === "invitation";
+  const isLetter = isSponsorship || isVisit; // addressed to someone by the fields in "Addressed to"
   const signed = draft.status === "signed";
   const canEdit = canEditEvents && !signed;
+  // The list of recipients doesn't change the letter itself, so it stays editable after signing.
+  const canEditList = isInvitation ? canEditEvents : canEdit;
   const budget = documentBudget(draft, event);
   const problems = documentProblems(draft, event);
   const named = draft.signatories.filter((s) => s.name.trim());
@@ -183,27 +190,33 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
   }
 
   // Builds the PDF from what's on screen right now (saved or not) and shows it in a dialog.
-  async function handlePreview() {
+  // `invitee` limits an invitation to one recipient's letter.
+  async function handlePreview(invitee?: Invitee) {
     if (!draft || !event) return;
     setPreviewing(true);
+    setBusyInviteeId(invitee?.id ?? null);
     try {
-      setPreview(await createEventDocumentPdfBytes(draft, event, { ownerNames }));
+      setPreview(await createEventDocumentPdfBytes(draft, event, { ownerNames, inviteeId: invitee?.id }));
+      setPreviewInviteeId(invitee?.id ?? null);
     } catch {
       setMessage({ tone: "error", text: "Couldn't build the preview. Try again." });
     } finally {
       setPreviewing(false);
+      setBusyInviteeId(null);
     }
   }
 
-  async function handleDownload() {
+  async function handleDownload(invitee?: Invitee) {
     if (!draft || !event) return;
     setDownloading(true);
+    setBusyInviteeId(invitee?.id ?? null);
     try {
-      await downloadEventDocumentPdf(draft, event, { ownerNames });
+      await downloadEventDocumentPdf(draft, event, { ownerNames, inviteeId: invitee?.id });
     } catch {
       setMessage({ tone: "error", text: "Couldn't create the PDF. Try again." });
     } finally {
       setDownloading(false);
+      setBusyInviteeId(null);
     }
   }
 
@@ -231,11 +244,11 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
             <Badge tone={signed ? "green" : "amber"} dot>
               {signed ? "Signed" : "Draft"}
             </Badge>
-            <button onClick={handlePreview} disabled={previewing} className="btn-secondary btn-sm">
-              {previewing ? "Preparing…" : "Preview"}
+            <button onClick={() => handlePreview()} disabled={previewing} className="btn-secondary btn-sm">
+              {previewing && busyInviteeId === null ? "Preparing…" : isInvitation ? "Preview all letters" : "Preview"}
             </button>
-            <button onClick={handleDownload} disabled={downloading} className="btn-secondary btn-sm">
-              {downloading ? "Preparing…" : "Download PDF"}
+            <button onClick={() => handleDownload()} disabled={downloading} className="btn-secondary btn-sm">
+              {downloading && busyInviteeId === null ? "Preparing…" : isInvitation ? "Download all letters" : "Download PDF"}
             </button>
           </>
         }
@@ -307,6 +320,27 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
           </p>
         </Card>
 
+        {isInvitation && (
+          <Card
+            title="Who to invite"
+            description={`One letter is printed for each. ${draft.invitees?.length ?? 0} on the list.`}
+          >
+            <InviteesEditor
+              invitees={draft.invitees ?? []}
+              canEdit={canEditList}
+              onChange={(invitees) => set({ invitees })}
+              onPreview={(i) => handlePreview(i)}
+              onDownload={(i) => handleDownload(i)}
+              busyId={previewing || downloading ? busyInviteeId : null}
+            />
+            {signed && canEditList && (
+              <p className="hint">
+                The letter is signed and locked, but you can still change who it goes to. Remember to save.
+              </p>
+            )}
+          </Card>
+        )}
+
         {isLetter && (
           <Card
             title="Addressed to"
@@ -350,6 +384,8 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
               ? "The letter itself. The budget and the list of what you need are added automatically before the last section."
               : isVisit
                 ? "The letter itself. Your contact people are added before the last section, and a reply slip follows the signatures."
+                : isInvitation
+                  ? "The letter itself, printed the same for everyone on the list. Type {event}, {date}, {time} or {venue} and they are filled in from the event when printed, so a change of date never leaves an out-of-date letter. Your contact people are printed after the last paragraph."
                 : "Every section can be renamed, moved or removed. The event’s agenda is printed after the programme section automatically."
           }
         >
@@ -500,6 +536,16 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
           </>
         )}
 
+        {isInvitation && (
+          <Card title="Contact" description="So they know who to call to say they are coming.">
+            <ContactsEditor
+              contacts={draft.contacts ?? []}
+              canEdit={canEdit}
+              onChange={(contacts) => set({ contacts })}
+            />
+          </Card>
+        )}
+
         {isVisit && (
           <Card title="Contact and reply" description="So they know who to call or reply to.">
             <div className="space-y-5">
@@ -574,7 +620,7 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
         )}
       </div>
 
-      {canEdit && (
+      {(canEdit || (isInvitation && canEditList)) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 px-4 py-3 backdrop-blur md:left-64">
           <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
             <span className="text-sm text-muted" role="status">
@@ -605,7 +651,11 @@ function EventDocumentInner({ eventId, documentId }: { eventId: string; document
               <span className="mr-auto self-center text-xs text-muted">
                 {dirty ? "Shows your changes, including ones not saved yet." : "Shows the document as saved."}
               </span>
-              <button onClick={handleDownload} disabled={downloading} className="btn-secondary btn-sm">
+              <button
+                onClick={() => handleDownload(draft.invitees?.find((i) => i.id === previewInviteeId))}
+                disabled={downloading}
+                className="btn-secondary btn-sm"
+              >
                 {downloading ? "Preparing…" : "Download PDF"}
               </button>
               <button onClick={() => setPreview(null)} className="btn-primary btn-sm">

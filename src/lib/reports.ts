@@ -1,10 +1,12 @@
 import { collectionGroup, getDocs } from "firebase/firestore";
 import { db } from "./firebase";
 import { listTransactions } from "./transactions";
+import { listEventSettlements } from "./eventSettlement";
 import { listYouths } from "./youths";
 import { listOpeningBalances, openingTotal } from "./openingBalances";
 import { formatMonthList } from "./dues";
 import { formatPersonName } from "./formatName";
+import { naira } from "./format";
 import type { DuesRecord, OpeningBalance, Payment, PaymentMethod } from "@/types";
 
 export interface ReportLineItem {
@@ -124,10 +126,11 @@ async function buildDuesLineItemsByMonth(): Promise<Record<string, ReportLineIte
 }
 
 async function collectFlows(): Promise<FlowMaps> {
-  const [duesLineItemsByMonth, transactions, openingBalances] = await Promise.all([
+  const [duesLineItemsByMonth, transactions, openingBalances, settlements] = await Promise.all([
     buildDuesLineItemsByMonth(),
     listTransactions(),
     listOpeningBalances(),
+    listEventSettlements(),
   ]);
 
   const otherIncomeLineItemsByMonth: Record<string, ReportLineItem[]> = {};
@@ -146,6 +149,31 @@ async function collectFlows(): Promise<FlowMaps> {
       (otherIncomeLineItemsByMonth[month] ??= []).push(item);
     } else {
       (expenseLineItemsByMonth[month] ??= []).push(item);
+    }
+  }
+
+  // Each event that has happened settles with the purse by the difference
+  // between its contributions and its spending (see lib/eventSettlement.ts):
+  // a shortfall goes out, a surplus comes back in.
+  for (const s of settlements) {
+    const month = s.date.slice(0, 7);
+    const detail = `Contributed ${naira(s.contributed)}, spent ${naira(s.spent)}`;
+    if (s.net < 0) {
+      (expenseLineItemsByMonth[month] ??= []).push({
+        date: s.date,
+        description: `${s.title}: paid from the purse`,
+        amount: -s.net,
+        kind: "expense",
+        note: detail,
+      });
+    } else {
+      (otherIncomeLineItemsByMonth[month] ??= []).push({
+        date: s.date,
+        description: `${s.title}: left over from contributions`,
+        amount: s.net,
+        kind: "income",
+        note: detail,
+      });
     }
   }
 

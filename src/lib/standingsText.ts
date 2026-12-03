@@ -1,5 +1,6 @@
 import { hasStarted } from "@/types/games";
-import type { EventSummary, GameEvent, GamePlayer, GameSession, Lineup, LineupRow } from "@/types/games";
+import { externalHasStarted } from "./externalGames";
+import type { EventSummary, ExternalGame, GameEvent, GamePlayer, GameSession, Lineup, LineupRow } from "@/types/games";
 
 /** One team in a lineup with everyone who played for it. */
 export interface TeamRoster {
@@ -8,10 +9,13 @@ export interface TeamRoster {
   members: string[];
 }
 
-/** Every player who is on a side in any game that has started. */
-export function playedIds(sessions: GameSession[]): Set<string> {
+/** Every player who is on a side in any game that has started, outdoor games with teams included. */
+export function playedIds(sessions: GameSession[], externalGames: ExternalGame[] = []): Set<string> {
   const ids = new Set<string>();
   for (const s of sessions.filter(hasStarted)) for (const side of s.sides) for (const m of side.members) ids.add(m.id);
+  for (const g of externalGames.filter((x) => x.format === "teams" && externalHasStarted(x))) {
+    for (const side of g.sides ?? []) for (const m of side.members) ids.add(m.id);
+  }
   return ids;
 }
 
@@ -24,15 +28,18 @@ export function teamRosters(
   summary: EventSummary,
   sessions: GameSession[],
   late: Record<string, string>,
-  people: GamePlayer[]
+  people: GamePlayer[],
+  externalGames: ExternalGame[] = []
 ): TeamRoster[] {
   const out: TeamRoster[] = [];
   for (const lineup of summary.lineups) {
     const inLineup = sessions.filter((s) => lineup.games.some((g) => g.id === s.id) && (s.mode === "teams" || s.mode === "gender"));
-    if (!inLineup.length) continue;
+    const outdoorInLineup = externalGames.filter((g) => g.format === "teams" && lineup.games.some((x) => x.id === g.id));
+    if (!inLineup.length && !outdoorInLineup.length) continue;
     for (const row of lineup.rows) {
       const names = new Set<string>();
       for (const s of inLineup) for (const side of s.sides) if (side.name === row.name) side.members.forEach((m) => names.add(m.name));
+      for (const g of outdoorInLineup) for (const side of g.sides ?? []) if (side.name === row.name) side.members.forEach((m) => names.add(m.name));
       for (const p of people) if (late[p.id] === row.name) names.add(p.name);
       out.push({ lineup, row, members: [...names].sort((a, b) => a.localeCompare(b)) });
     }
@@ -78,6 +85,16 @@ export function buildStandingsText(
     for (const g of l.games) {
       const scores = l.rows.map((r) => `${r.name} ${r.perGame[g.id] ?? 0}`).join(" · ");
       lines.push(`${n++}. ${g.title}: ${scores}`);
+    }
+  }
+
+  // Races and other outdoor games that aren't played by teams (the egg race): their podium, since they have no team points.
+  const inLineups = new Set(summary.lineups.flatMap((l) => l.games.map((g) => g.id)));
+  const singles = summary.results.filter((r) => r.game === "external" && !inLineups.has(r.id));
+  if (singles.length) {
+    lines.push("", "🏃 *Races and other games*");
+    for (const r of singles) {
+      lines.push(`• ${r.title ?? "Outdoor game"}: ${r.detail ?? (r.winners.length ? `${joinNames(r.winners)} won` : "no places yet")}`);
     }
   }
 

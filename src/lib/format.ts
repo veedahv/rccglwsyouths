@@ -32,6 +32,14 @@ export function formatDate(iso?: string | null): string {
   });
 }
 
+/** "20th December, 2026": how a date is written in a letter. */
+export function ordinalDate(iso: string): string {
+  const d = parseISODate(iso);
+  const day = d.getDate();
+  const suffix = day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  return `${day}${suffix} ${d.toLocaleDateString("en-GB", { month: "long" })}, ${d.getFullYear()}`;
+}
+
 /** Whole days from one ISO date to another (negative if `toISO` is earlier). */
 export function daysBetween(fromISO: string, toISO: string): number {
   const ms = parseISODate(toISO).getTime() - parseISODate(fromISO).getTime();

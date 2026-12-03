@@ -1,7 +1,7 @@
 import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, updateDoc, type Unsubscribe } from "firebase/firestore";
 import { db } from "./firebase";
 import { shuffle } from "./games";
-import type { ExternalGame, ExternalRound, GamePlayer, GameSide, TeamPick } from "@/types/games";
+import type { ExternalGame, ExternalRound, ExternalScorer, GamePlayer, GameSide, TeamPick, TopScorer } from "@/types/games";
 
 /** Firestore rejects `undefined` anywhere in a document, so strip it out. */
 function clean<T>(value: T): T {
@@ -182,6 +182,94 @@ export function rankTeams(game: Pick<ExternalGame, "sides" | "scores">): RankedT
   return rows;
 }
 
+/* ------------------------------------------------------------------ */
+/* Who scored (optional, per game)                                     */
+/* ------------------------------------------------------------------ */
+
+export interface ScorerTally {
+  key: string; // the player's id, or their name if they have none
+  sideId: string;
+  name: string;
+  goals: number;
+}
+
+/** Goals per player for one game, most goals first. Pass a team's id to see only that team's. */
+export function scorerTally(game: Pick<ExternalGame, "scorers">, sideId?: string): ScorerTally[] {
+  const tally = new Map<string, ScorerTally>();
+  for (const s of game.scorers ?? []) {
+    if (sideId && s.sideId !== sideId) continue;
+    const key = `${s.sideId}|${s.playerId ?? s.name}`;
+    const row = tally.get(key) ?? { key: s.playerId ?? s.name, sideId: s.sideId, name: s.name, goals: 0 };
+    row.goals += 1;
+    tally.set(key, row);
+  }
+  return [...tally.values()].sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name));
+}
+
+/** "Ada 2 · Bayo 1", or an empty string when no one has been credited. */
+export function scorerLine(game: Pick<ExternalGame, "scorers">): string {
+  return scorerTally(game)
+    .map((t) => `${t.name} ${t.goals}`)
+    .join(" · ");
+}
+
+/** The changes that credit a goal to a player: the scorer is logged and the team's score goes up by one. */
+export function addScorerPatch(game: ExternalGame, side: GameSide, player: GamePlayer): Pick<ExternalGame, "scorers" | "scores"> {
+  const scorer: ExternalScorer = {
+    id: `sc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    sideId: side.id,
+    playerId: player.id,
+    name: player.name,
+    at: new Date().toISOString(),
+  };
+  return {
+    scorers: [...(game.scorers ?? []), scorer],
+    scores: { ...(game.scores ?? {}), [side.id]: (game.scores?.[side.id] ?? 0) + 1 },
+  };
+}
+
+/** The changes that take back that player's latest goal for a team: it leaves the log and the score goes down by one. */
+export function removeScorerPatch(game: ExternalGame, sideId: string, playerKey: string): Pick<ExternalGame, "scorers" | "scores"> | null {
+  const list = game.scorers ?? [];
+  let at = -1;
+  list.forEach((s, i) => {
+    if (s.sideId === sideId && (s.playerId ?? s.name) === playerKey) at = i;
+  });
+  if (at < 0) return null;
+  return {
+    scorers: list.filter((_, i) => i !== at),
+    scores: { ...(game.scores ?? {}), [sideId]: Math.max(0, (game.scores?.[sideId] ?? 0) - 1) },
+  };
+}
+
+/** The top scorers across the games of an event that tracked who scored. */
+export function topScorersOf(games: ExternalGame[], limit = 5): TopScorer[] {
+  const totals = new Map<string, TopScorer>();
+  for (const g of games) {
+    if (!g.trackScorers) continue;
+    for (const t of scorerTally(g)) {
+      const team = g.sides?.find((s) => s.id === t.sideId)?.name ?? "";
+      const key = `${t.key}|${team}`;
+      const row = totals.get(key) ?? { name: t.name, goals: 0, team };
+      row.goals += t.goals;
+      totals.set(key, row);
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+/**
+ * An outdoor game counts in the overall result once it has something to show: teams with a score (or a
+ * game marked finished), or a race with places. A game with no teams yet, or teams still at 0-0, doesn't.
+ */
+export function externalHasStarted(game: ExternalGame): boolean {
+  if (game.format === "teams") {
+    return (game.sides?.length ?? 0) >= 2 && (game.status === "finished" || Object.values(game.scores ?? {}).some((v) => v !== 0));
+  }
+  const rounds = game.rounds ?? [];
+  return rounds.some((r) => r.placings.length > 0) || (game.status === "finished" && rounds.length > 0);
+}
+
 /** The teams in front. Empty until something has been scored, so 0-0 isn't a "win". */
 export function leadingTeams(game: Pick<ExternalGame, "sides" | "scores">): GameSide[] {
   const ranked = rankTeams(game);
@@ -232,21 +320,81 @@ export function ordinal(n: number): string {
   return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
 }
 
-/** The podium: the places from the last round that has any. A final goes last, so it decides. */
-export function podium(game: Pick<ExternalGame, "rounds">): { round: ExternalRound; places: { place: number; player: GamePlayer }[] } | null {
-  const rounds = game.rounds ?? [];
-  for (let i = rounds.length - 1; i >= 0; i--) {
-    const round = rounds[i];
-    if (round.placings.length === 0) continue;
-    const places = round.placings
-      .map((id, idx) => {
-        const player = round.players.find((p) => p.id === id);
-        return player ? { place: idx + 1, player } : null;
-      })
-      .filter((x): x is { place: number; player: GamePlayer } => !!x);
-    return { round, places };
+export interface RacePlace {
+  place: number;
+  player: GamePlayer;
+}
+
+/** Who finished where in a round (only people who were placed). */
+export function placesOf(round: ExternalRound): RacePlace[] {
+  return round.placings
+    .map((id, idx) => {
+      const player = round.players.find((p) => p.id === id);
+      return player ? { place: idx + 1, player } : null;
+    })
+    .filter((x): x is RacePlace => !!x);
+}
+
+/** The deciding round: "Final" (also "Grand final", "The final"), but not a semi-final or quarter-final. */
+export function isFinalRound(round: Pick<ExternalRound, "name">): boolean {
+  return /\bfinal\b/i.test(round.name) && !/\b(semi|quarter)\b/i.test(round.name);
+}
+
+export type RaceOutcome =
+  | { kind: "final"; round: ExternalRound; places: RacePlace[] } // there is a final with places: it alone decides
+  | { kind: "rounds"; rounds: { round: ExternalRound; places: RacePlace[] }[] }; // no final yet: every round has its winners
+
+/**
+ * What a game with rounds shows as its result. If there is a final (a round called Final) that has places,
+ * only the final's places count. Without one, every round that has places is shown, each with its own winners.
+ * Null until some round has places.
+ */
+export function raceOutcome(game: Pick<ExternalGame, "rounds">): RaceOutcome | null {
+  const placed = (game.rounds ?? []).map((round) => ({ round, places: placesOf(round) })).filter((x) => x.places.length > 0);
+  if (placed.length === 0) return null;
+  const finals = placed.filter((x) => isFinalRound(x.round));
+  if (finals.length > 0) return { kind: "final", ...finals[finals.length - 1] };
+  return { kind: "rounds", rounds: placed };
+}
+
+/** The first three places of a round, "1st Ada · 2nd Bayo · 3rd Chi". */
+export function podiumText(places: RacePlace[], separator = " · "): string {
+  return places
+    .slice(0, 3)
+    .map((p) => `${ordinal(p.place)} ${p.player.name}`)
+    .join(separator);
+}
+
+/** The winners to name for a race: the final's winner, or the winner of each round when there is no final. */
+export function raceWinners(outcome: RaceOutcome | null): string[] {
+  if (!outcome) return [];
+  if (outcome.kind === "final") return outcome.places[0] ? [outcome.places[0].player.name] : [];
+  const names: string[] = [];
+  for (const r of outcome.rounds) {
+    const first = r.places[0]?.player.name;
+    if (first && !names.includes(first)) names.push(first);
   }
-  return null;
+  return names;
+}
+
+/** A line under a race's name: the podium of the final (or of the only round), or each round's winner. */
+export function raceDetail(outcome: RaceOutcome | null): string | undefined {
+  if (!outcome) return undefined;
+  if (outcome.kind === "final") return outcome.places.length > 1 ? podiumText(outcome.places) : undefined;
+  if (outcome.rounds.length === 1) return outcome.rounds[0].places.length > 1 ? podiumText(outcome.rounds[0].places) : undefined;
+  return outcome.rounds.map((r) => `${r.round.name}: ${r.places[0].player.name}`).join(" · ");
+}
+
+/**
+ * The podium to show for a race: the final's, or else the last round that has places. (For a race with no
+ * final, raceOutcome lists every round instead.)
+ */
+export function podium(game: Pick<ExternalGame, "rounds">): { round: ExternalRound; places: RacePlace[] } | null {
+  const outcome = raceOutcome(game);
+  if (!outcome) return null;
+  if (outcome.kind === "final") return { round: outcome.round, places: outcome.places };
+  const last = outcome.rounds[outcome.rounds.length - 1];
+  return { round: last.round, places: last.places };
 }
 
 /* ------------------------------------------------------------------ */
@@ -265,11 +413,12 @@ export function resultLine(game: ExternalGame): string {
   }
   const rounds = game.rounds ?? [];
   if (rounds.length === 0) return "No rounds yet";
-  const top = podium(game);
-  if (!top) return `${rounds.length} round${rounds.length === 1 ? "" : "s"}, no places yet`;
-  const places = top.places
-    .slice(0, 3)
-    .map((p) => `${ordinal(p.place)} ${p.player.name}`)
-    .join(", ");
-  return `${top.round.name}: ${places}`;
+  const outcome = raceOutcome(game);
+  if (!outcome) return `${rounds.length} round${rounds.length === 1 ? "" : "s"}, no places yet`;
+  if (outcome.kind === "rounds" && outcome.rounds.length > 1) {
+    // No final yet: the winner of every round.
+    return outcome.rounds.map((r) => `${r.round.name}: ${r.places[0].player.name}`).join(" · ");
+  }
+  const only = outcome.kind === "final" ? { round: outcome.round, places: outcome.places } : outcome.rounds[0];
+  return `${only.round.name}: ${podiumText(only.places, ", ")}`;
 }
