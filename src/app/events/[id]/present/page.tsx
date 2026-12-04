@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { subscribeChurchEvent } from "@/lib/events";
 import { listExcos } from "@/lib/excos";
-import { PALETTES, screenOf } from "@/lib/eventScreen";
+import { screenLook } from "@/lib/agendaCategories";
 import RequireAuth from "@/components/RequireAuth";
 import FullscreenButton from "@/components/FullscreenButton";
 import EventScreenView from "@/components/EventScreenView";
@@ -52,7 +52,7 @@ function PresentInner() {
     );
   }
 
-  const dark = PALETTES[screenOf(event).palette].dark;
+  const dark = screenLook(event).dark;
   return (
     <div className="fixed inset-0 z-50">
       <EventScreenView event={event} excos={excos} />

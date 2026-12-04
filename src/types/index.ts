@@ -244,10 +244,17 @@ export interface Meeting {
   createdAt: string;
 }
 
+// What kind of item an agenda line is. It decides how the item looks on the big screen
+// (see lib/agendaCategories.ts). Items without one are "general" and use the event's own look.
+export type AgendaCategory = "prayer" | "worship" | "praise" | "games" | "word" | "talkshow";
+
 export interface AgendaItem {
   item: string;
   time?: string;
   owner?: string; // excoId
+  category?: AgendaCategory; // missing: a plain item
+  title?: string; // only for the word: the message title ("item" stays "Word / Message")
+  description?: string; // extra detail shown on the item's screen: the text for the word, the talk show blurb, a prayer point…
 }
 
 export interface EventTask {
@@ -327,7 +334,7 @@ export interface EventExpense {
 }
 
 // How an event looks on the big screen (see lib/eventScreen.ts and /events/[id]/present).
-export type ScreenView = "cover" | "agenda";
+export type ScreenView = "cover" | "agenda" | "item"; // "item" shows the agenda item that is on now, in its category's look
 export type ScreenPalette = "white" | "navy" | "sky" | "green" | "red" | "gold" | "dark";
 export type ScreenIconSet = "love" | "food" | "community" | "football" | "outdoor" | "worship" | "celebration" | "learning";
 

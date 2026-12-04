@@ -6,7 +6,7 @@ export const DEFAULT_SCREEN: EventScreen = { view: "cover", palette: "navy", ico
 export function screenOf(event: { screen?: EventScreen }): EventScreen {
   const s = event.screen;
   return {
-    view: s?.view === "agenda" ? "agenda" : "cover",
+    view: s?.view === "agenda" || s?.view === "item" ? s.view : "cover",
     palette: s?.palette && s.palette in PALETTES ? s.palette : DEFAULT_SCREEN.palette,
     icons: s?.icons ?? DEFAULT_SCREEN.icons,
     ...(s?.tagline ? { tagline: s.tagline } : {}),
@@ -22,6 +22,7 @@ export interface Palette {
   accent: string; // the date pill, the "now" highlight
   onAccent: string; // text on the accent
   decor: string; // the faded icons
+  decorItem: string; // an agenda item's own icons: the same colour, less faded
   card: string; // panels on top of the background
   cardBorder: string;
   swatch: string; // the colour shown on the picker
@@ -37,6 +38,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#028A2C",
     onAccent: "#FFFFFF",
     decor: "rgba(24,12,98,0.12)",
+    decorItem: "rgba(24,12,98,0.3)",
     card: "rgba(24,12,98,0.05)",
     cardBorder: "rgba(24,12,98,0.1)",
     swatch: "#FFFFFF",
@@ -50,6 +52,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#E8B04A",
     onAccent: "#180C62",
     decor: "rgba(255,255,255,0.12)",
+    decorItem: "rgba(255,255,255,0.3)",
     card: "rgba(255,255,255,0.1)",
     cardBorder: "rgba(255,255,255,0.14)",
     swatch: "#180C62",
@@ -63,6 +66,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#1D6FD1",
     onAccent: "#FFFFFF",
     decor: "rgba(11,58,117,0.13)",
+    decorItem: "rgba(11,58,117,0.3)",
     card: "rgba(255,255,255,0.65)",
     cardBorder: "rgba(11,58,117,0.12)",
     swatch: "#7FB4F0",
@@ -76,6 +80,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#F2C75C",
     onAccent: "#0B3A12",
     decor: "rgba(255,255,255,0.13)",
+    decorItem: "rgba(255,255,255,0.3)",
     card: "rgba(255,255,255,0.12)",
     cardBorder: "rgba(255,255,255,0.18)",
     swatch: "#028A2C",
@@ -89,6 +94,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#F6D27A",
     onAccent: "#5B0B08",
     decor: "rgba(255,255,255,0.13)",
+    decorItem: "rgba(255,255,255,0.3)",
     card: "rgba(255,255,255,0.12)",
     cardBorder: "rgba(255,255,255,0.18)",
     swatch: "#D61812",
@@ -102,6 +108,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#C98A1B",
     onAccent: "#FFFFFF",
     decor: "rgba(74,47,0,0.13)",
+    decorItem: "rgba(74,47,0,0.3)",
     card: "rgba(255,255,255,0.6)",
     cardBorder: "rgba(74,47,0,0.12)",
     swatch: "#F2D48A",
@@ -115,6 +122,7 @@ export const PALETTES: Record<ScreenPalette, Palette> = {
     accent: "#E8B04A",
     onAccent: "#180C62",
     decor: "rgba(255,255,255,0.11)",
+    decorItem: "rgba(255,255,255,0.3)",
     card: "rgba(255,255,255,0.08)",
     cardBorder: "rgba(255,255,255,0.12)",
     swatch: "#0F0C24",
@@ -127,7 +135,7 @@ export const PALETTE_ORDER: ScreenPalette[] = ["white", "navy", "sky", "green", 
 export type IconKind =
   | "heart" | "spark" | "bubble" | "house" | "people" | "flag" | "plate" | "fork" | "spoon" | "cup" | "apple" | "bread"
   | "cupcake" | "ball" | "whistle" | "trophy" | "cone" | "stopwatch" | "medal" | "sun" | "tree" | "basketball" | "dumbbell"
-  | "cross" | "flame" | "note" | "star" | "balloon" | "book" | "bulb" | "globe";
+  | "cross" | "flame" | "note" | "star" | "balloon" | "book" | "bulb" | "globe" | "mic";
 
 export const ICON_SETS: Record<ScreenIconSet, { label: string; icons: IconKind[] }> = {
   love: { label: "Love", icons: ["heart", "spark", "bubble", "heart", "house"] },
@@ -174,6 +182,12 @@ export const DECOR_SLOTS: { x: number; y: number; size: number; rotate: number }
   { x: 70, y: 82, size: 6, rotate: -6 },
   { x: 50, y: 3.5, size: 4, rotate: 0 },
 ];
+
+/** The same slots, filled from an exact list of icons (used by an agenda item's own look). */
+export function decorFromKinds(kinds: IconKind[]): { kind: IconKind; x: number; y: number; size: number; rotate: number }[] {
+  if (kinds.length === 0) return [];
+  return DECOR_SLOTS.map((slot, i) => ({ ...slot, kind: kinds[i % kinds.length] }));
+}
 
 /** The icon for each slot, taking turns between the chosen sets so a mix looks like a mix. */
 export function decorFor(sets: ScreenIconSet[]): { kind: IconKind; x: number; y: number; size: number; rotate: number }[] {

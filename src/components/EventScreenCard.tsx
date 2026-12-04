@@ -32,7 +32,7 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
   return (
     <Card
       title="Big screen"
-      description="A cover and the agenda for the projector or TV. Open it in a second window and it follows what you pick here."
+      description="The cover, the agenda and each item for the projector or TV. Open it in a second window and it follows what you pick here."
       action={
         <Link href={`/events/${event.id}/present`} target="_blank" className="btn-secondary btn-sm">
           Open screen
@@ -46,23 +46,23 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {(["cover", "agenda"] as const).map((v) => (
+        {(["cover", "agenda", "item"] as const).map((v) => (
           <button
             key={v}
             disabled={!canEdit}
             onClick={() => set({ view: v })}
             className={screen.view === v ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
           >
-            {v === "cover" ? "Cover" : "Agenda"}
+            {v === "cover" ? "Cover" : v === "agenda" ? "Agenda" : "Item"}
           </button>
         ))}
       </div>
 
-      {screen.view === "agenda" && canEdit && agenda.length > 0 && (
+      {screen.view !== "cover" && canEdit && agenda.length > 0 && (
         <div className="mt-3 rounded-lg bg-mist p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium uppercase tracking-wide text-muted">
-              {now >= 0 ? `Now: ${agenda[now]?.item ?? ""}` : "Nothing marked as on now"}
+              {now >= 0 ? `Now: ${agenda[now]?.item ?? ""}` : screen.view === "item" ? "Pick an item to put on screen (the cover shows until then)" : "Nothing marked as on now"}
             </span>
             <div className="flex gap-1">
               <button disabled={now <= 0} onClick={() => set({ nowIndex: now - 1 })} className="btn-secondary btn-sm">
@@ -95,7 +95,7 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
           </ol>
         </div>
       )}
-      {screen.view === "agenda" && agenda.length === 0 && <p className="mt-3 text-xs text-muted">Add agenda items on this page and they will show here.</p>}
+      {screen.view !== "cover" && agenda.length === 0 && <p className="mt-3 text-xs text-muted">Add agenda items on this page and they will show here.</p>}
 
       {canEdit && (
         <div className="mt-5 space-y-4 border-t border-line pt-4">

@@ -5,7 +5,8 @@ import { formatPersonName } from "@/lib/formatName";
 import { formatTime, parseLooseTime } from "@/lib/format";
 import Modal, { ConfirmDialog } from "@/components/Modal";
 import { Field, Notice } from "@/components/ui";
-import type { AgendaItem, ExcoMember } from "@/types";
+import { AGENDA_CATEGORIES, AGENDA_CATEGORY_ORDER } from "@/lib/agendaCategories";
+import type { AgendaCategory, AgendaItem, ExcoMember } from "@/types";
 
 interface Props {
   agenda: AgendaItem[];
@@ -50,7 +51,16 @@ export default function AgendaEditor({ agenda, excos, canEdit, onChange }: Props
             <li key={i} className="flex items-start gap-3 py-2.5 first:pt-0">
               <span className="w-16 shrink-0 pt-0.5 text-xs font-semibold text-rccg-purple-600">{formatTime(a.time) || "—"}</span>
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-ink">{a.item}</p>
+                <p className="font-medium text-ink">
+                  {a.item}
+                  {a.category && (
+                    <span className="ml-2 rounded-full bg-rccg-purple-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-rccg-purple-700">
+                      {AGENDA_CATEGORIES[a.category].label}
+                    </span>
+                  )}
+                </p>
+                {a.title && <p className="text-sm text-ink/80">{a.title}</p>}
+                {a.description && <p className="line-clamp-2 whitespace-pre-line text-xs text-muted">{a.description}</p>}
                 {a.owner && <p className="text-xs text-muted">{ownerName(a.owner) ?? "Unknown"}</p>}
               </div>
               {canEdit && (
@@ -114,13 +124,25 @@ function AgendaModal({
   const [item, setItem] = useState(initial?.item ?? "");
   const [time, setTime] = useState(parseLooseTime(initial?.time));
   const [owner, setOwner] = useState(initial?.owner ?? "");
+  const [category, setCategory] = useState<AgendaCategory | "">(initial?.category ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
   const [error, setError] = useState<string | null>(null);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!item.trim()) return setError("Enter the agenda item.");
-    // Firestore rejects `undefined`, so time and owner are only included when set.
-    onSave({ item: item.trim(), ...(time ? { time } : {}), ...(owner ? { owner } : {}) });
+    // Firestore rejects `undefined`, so optional fields are only included when set. A title is
+    // only kept for kinds that have one (the word), so switching kind doesn't leave stray text.
+    const def = category ? AGENDA_CATEGORIES[category] : undefined;
+    onSave({
+      item: item.trim(),
+      ...(time ? { time } : {}),
+      ...(owner ? { owner } : {}),
+      ...(category ? { category } : {}),
+      ...(def?.titleLabel && title.trim() ? { title: title.trim() } : {}),
+      ...(category && description.trim() ? { description: description.trim() } : {}),
+    });
   }
 
   return (
@@ -145,6 +167,26 @@ function AgendaModal({
       }
     >
       <form id="agenda-form" onSubmit={submit} className="space-y-4">
+        <div>
+          <span className="label">Type of item (optional)</span>
+          <div className="flex flex-wrap gap-1.5">
+            {AGENDA_CATEGORY_ORDER.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={category === key}
+                onClick={() => setCategory(category === key ? "" : key)}
+                className={[
+                  "rounded-full border px-3 py-1 text-xs font-medium",
+                  category === key ? "border-rccg-green-600 bg-rccg-green-600 text-white" : "border-line bg-white text-ink hover:border-rccg-purple-300",
+                ].join(" ")}
+              >
+                {AGENDA_CATEGORIES[key].label}
+              </button>
+            ))}
+          </div>
+          <p className="hint mt-1">Gives the item its own look on the big screen.</p>
+        </div>
         <Field label="Agenda item">
           <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="e.g. Welcome and opening prayer" className="input" />
         </Field>
@@ -163,6 +205,22 @@ function AgendaModal({
             </select>
           </Field>
         </div>
+        {category && AGENDA_CATEGORIES[category].titleLabel && (
+          <Field label={AGENDA_CATEGORIES[category].titleLabel!}>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={AGENDA_CATEGORIES[category].titlePlaceholder} className="input" />
+          </Field>
+        )}
+        {category && (
+          <Field label={AGENDA_CATEGORIES[category].descriptionLabel}>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={AGENDA_CATEGORIES[category].descriptionRows}
+              placeholder={AGENDA_CATEGORIES[category].descriptionPlaceholder}
+              className="input"
+            />
+          </Field>
+        )}
         {error && <Notice tone="error">{error}</Notice>}
       </form>
     </Modal>

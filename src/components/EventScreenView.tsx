@@ -2,10 +2,11 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import Logo from "@/components/Logo";
-import { PALETTES, decorFor, screenOf, type IconKind } from "@/lib/eventScreen";
+import { PALETTES, decorFor, decorFromKinds, screenOf, type IconKind } from "@/lib/eventScreen";
+import { AGENDA_CATEGORIES, categoryOf, screenLook } from "@/lib/agendaCategories";
 import { formatDateTime, formatTime } from "@/lib/format";
 import { formatPersonName } from "@/lib/formatName";
-import type { ChurchEvent, ExcoMember, ScreenIconSet } from "@/types";
+import type { AgendaItem, ChurchEvent, ExcoMember, ScreenIconSet, ScreenPalette } from "@/types";
 
 /* ------------------------------------------------------------------ */
 /* Icons: simple outline shapes that take the colour of the screen      */
@@ -116,13 +117,20 @@ const SHAPES: Record<IconKind, ReactNode> = {
       <path d="M10 50 H90 M50 10 Q22 50 50 90 M50 10 Q78 50 50 90" />
     </>
   ),
+  mic: (
+    <>
+      <rect x="36" y="8" width="28" height="48" rx="14" />
+      <path d="M22 44 Q22 72 50 72 Q78 72 78 44 M50 72 V90 M36 90 H64" />
+    </>
+  ),
 };
 
 /** The faded icons only. Sits behind the content of a `relative overflow-hidden` box. */
-export function EventDecor({ sets, color }: { sets: ScreenIconSet[]; color: string }) {
+export function EventDecor({ sets, kinds, color }: { sets?: ScreenIconSet[]; kinds?: IconKind[]; color: string }) {
+  const decor = kinds ? decorFromKinds(kinds) : decorFor(sets ?? []);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ color }} aria-hidden="true">
-      {decorFor(sets).map((d, i) => (
+      {decor.map((d, i) => (
         <svg
           key={i}
           viewBox="0 0 100 100"
@@ -158,7 +166,8 @@ export function EventDecor({ sets, color }: { sets: ScreenIconSet[]; color: stri
  */
 export default function EventScreenView({ event, excos = [] }: { event: ChurchEvent; excos?: ExcoMember[] }) {
   const screen = screenOf(event);
-  const p = PALETTES[screen.palette];
+  const look = screenLook(event);
+  const p = PALETTES[look.palette];
 
   return (
     <div
@@ -171,8 +180,10 @@ export default function EventScreenView({ event, excos = [] }: { event: ChurchEv
         <span className="flex-1" style={{ background: "#E8B04A" }} />
         <span className="flex-1" style={{ background: "#D61812" }} />
       </div>
-      <EventDecor sets={screen.icons} color={p.decor} />
-      {screen.view === "agenda" ? (
+      <EventDecor sets={look.sets} kinds={look.kinds} color={look.strong ? p.decorItem : p.decor} />
+      {look.view === "item" && look.item ? (
+        <ItemScreen event={event} item={look.item} excos={excos} paletteKey={look.palette} nowIndex={screen.nowIndex ?? 0} />
+      ) : look.view === "agenda" ? (
         <AgendaScreen event={event} excos={excos} nowIndex={screen.nowIndex ?? -1} />
       ) : (
         <CoverScreen event={event} tagline={screen.tagline} />
@@ -294,9 +305,9 @@ function AgendaScreen({ event, excos, nowIndex }: { event: ChurchEvent; excos: E
                   <span className="block font-display font-semibold" style={{ fontSize: twoCols ? "3.2cqmin" : "4cqmin" }}>
                     {a.item}
                   </span>
-                  {owner(a.owner) && (
+                  {(categoryOf(a) || owner(a.owner)) && (
                     <span className="block" style={{ fontSize: "2.2cqmin", opacity: 0.75 }}>
-                      {owner(a.owner)}
+                      {[categoryOf(a)?.label, owner(a.owner)].filter(Boolean).join(" · ")}
                     </span>
                   )}
                 </span>
@@ -315,6 +326,90 @@ function AgendaScreen({ event, excos, nowIndex }: { event: ChurchEvent; excos: E
           })}
         </ol>
       )}
+    </div>
+  );
+}
+
+/** Scales the text so a short line is big and a long passage still fits on the screen. */
+function bodySize(text: string): string {
+  const n = text.length;
+  if (n <= 90) return "5cqmin";
+  if (n <= 200) return "4.2cqmin";
+  if (n <= 360) return "3.4cqmin";
+  if (n <= 600) return "2.8cqmin";
+  return "2.3cqmin";
+}
+
+/**
+ * One agenda item filling the screen, in its category's colours and icons. The word shows its
+ * title and text; everything else shows the item's name big with its description under it.
+ */
+function ItemScreen({
+  event,
+  item,
+  excos,
+  paletteKey,
+  nowIndex,
+}: {
+  event: ChurchEvent;
+  item: AgendaItem;
+  excos: ExcoMember[];
+  paletteKey: ScreenPalette;
+  nowIndex: number;
+}) {
+  const p = PALETTES[paletteKey];
+  const cat = item.category ? AGENDA_CATEGORIES[item.category] : undefined;
+  const isWord = item.category === "word";
+  const next = event.agenda?.[nowIndex + 1];
+  const ex = excos.find((e) => e.id === item.owner);
+  const owner = ex ? formatPersonName(ex.name, ex.gender) : "";
+  const description = item.description?.trim();
+  const headline = isWord && item.title?.trim() ? item.title.trim() : item.item;
+
+  return (
+    <div className="relative z-10 flex h-full w-full flex-col items-center justify-center text-center" style={{ gap: "3cqmin", padding: "7cqmin 9cqmin 9cqmin" }}>
+      <p
+        className="rounded-full font-display font-bold uppercase tracking-[0.2em]"
+        style={{ background: p.accent, color: p.onAccent, fontSize: "2.6cqmin", padding: "1.1cqmin 3.4cqmin" }}
+      >
+        {cat ? (isWord ? item.item || cat.label : cat.label) : formatTime(item.time) || "Now"}
+      </p>
+
+      <h1
+        className="max-w-full break-words font-title font-black"
+        style={{ fontSize: titleSize(headline), lineHeight: 1.05, letterSpacing: "-0.01em", textShadow: `0.035em 0.035em 0 ${p.accent}` }}
+      >
+        {headline}
+      </h1>
+
+      {description && (
+        <div
+          className={isWord ? "rounded-3xl border" : ""}
+          style={{
+            maxWidth: "80cqw",
+            maxHeight: "40cqh",
+            overflow: "hidden",
+            ...(isWord ? { background: p.card, borderColor: p.cardBorder, padding: "3cqmin 4.5cqmin" } : {}),
+          }}
+        >
+          <p
+            className={`whitespace-pre-line ${isWord ? "font-title italic" : "font-display font-semibold"}`}
+            style={{ fontSize: bodySize(description), lineHeight: 1.35, color: isWord ? p.text : p.muted }}
+          >
+            {description}
+          </p>
+        </div>
+      )}
+
+      {owner && (
+        <p className="font-display font-semibold" style={{ fontSize: "2.8cqmin", color: p.muted }}>
+          {owner}
+        </p>
+      )}
+
+      <p className="absolute inset-x-0 text-center font-display font-semibold" style={{ bottom: "3.5cqmin", fontSize: "2.3cqmin", color: p.muted }}>
+        {next ? `Up next: ${next.item}` : event.title}
+      </p>
     </div>
   );
 }
