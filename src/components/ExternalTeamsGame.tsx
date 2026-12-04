@@ -3,12 +3,15 @@
 import { useState } from "react";
 import {
   MAX_EXTERNAL_TEAMS,
+  addScorerPatch,
   defaultTeamNames,
   leadingTeams,
   makeTeams,
   moveToTeam,
   playersFor,
   rankTeams,
+  removeScorerPatch,
+  scorerTally,
   unplacedPlayers,
 } from "@/lib/externalGames";
 import { Notice } from "@/components/ui";
@@ -36,6 +39,7 @@ export default function ExternalTeamsGame({ game, pool, canEdit, onSave }: Props
   const [pick, setPick] = useState<TeamPick>("gender");
   const [count, setCount] = useState(2);
   const [spread, setSpread] = useState(true);
+  const [goalFor, setGoalFor] = useState<string | null>(null); // the team whose scorer is being picked
 
   function build(how: TeamPick, names?: string[]) {
     const teamNames = names ?? (how === "gender" ? ["Boys", "Girls"] : defaultTeamNames(count));
@@ -142,7 +146,18 @@ export default function ExternalTeamsGame({ game, pool, canEdit, onSave }: Props
 
   function startOver() {
     if (!window.confirm("Clear the teams and the score and start again?")) return;
-    onSave({ sides: [], scores: {} });
+    onSave({ sides: [], scores: {}, scorers: [] });
+  }
+
+  // Optional: crediting a goal to a player. It logs the scorer and adds one to the team's score.
+  function creditGoal(side: GameSide, player: GamePlayer) {
+    onSave(addScorerPatch(game, side, player));
+    setGoalFor(null);
+  }
+
+  function takeBackGoal(sideId: string, playerKey: string) {
+    const patch = removeScorerPatch(game, sideId, playerKey);
+    if (patch) onSave(patch);
   }
 
   const scoreLine =
@@ -168,6 +183,26 @@ export default function ExternalTeamsGame({ game, pool, canEdit, onSave }: Props
           </div>
         )}
       </div>
+
+      {canEdit && (
+        <div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={!!game.trackScorers}
+              onChange={() => onSave({ trackScorers: !game.trackScorers })}
+              className="h-4 w-4 accent-rccg-green-600"
+            />
+            Track who scored <span className="text-muted">(optional, for games like football)</span>
+          </label>
+          {game.trackScorers && (
+            <p className="mt-1 pl-6 text-xs text-muted">
+              Press &ldquo;Who scored?&rdquo; on a team to credit a goal to a player. The + and − buttons still work for goals you
+              don&rsquo;t need to name.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-3 md:grid-cols-2">
         {sides.map((side) => (
@@ -204,6 +239,72 @@ export default function ExternalTeamsGame({ game, pool, canEdit, onSave }: Props
                 </button>
               )}
             </div>
+
+            {game.trackScorers && (
+              <div className="mb-3 space-y-2">
+                {canEdit &&
+                  (goalFor === side.id ? (
+                    <div className="rounded-lg border border-line bg-white p-2">
+                      <p className="mb-1.5 text-xs font-medium text-muted">Who scored for {side.name}?</p>
+                      {side.members.length === 0 ? (
+                        <p className="text-xs text-muted">No players on this team yet.</p>
+                      ) : (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {side.members.map((m) => (
+                            <li key={m.id}>
+                              <button onClick={() => creditGoal(side, m)} className="btn-secondary btn-sm">
+                                {m.name}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <button onClick={() => setGoalFor(null)} className="btn-ghost btn-sm mt-1.5 !text-muted">
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setGoalFor(side.id)} className="btn-secondary btn-sm w-full">
+                      ⚽ Who scored?
+                    </button>
+                  ))}
+                {(() => {
+                  const tally = scorerTally(game, side.id);
+                  const named = tally.reduce((n, t) => n + t.goals, 0);
+                  const loose = (scores[side.id] ?? 0) - named;
+                  return (
+                    <>
+                      {tally.length > 0 && (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {tally.map((t) => (
+                            <li key={t.key} className="flex items-center gap-1 rounded-full bg-white py-0.5 pl-3 pr-1 text-sm">
+                              <span aria-hidden="true">⚽</span>
+                              {t.name}
+                              {t.goals > 1 && <span className="num font-semibold text-rccg-green-700">×{t.goals}</span>}
+                              {canEdit && (
+                                <button
+                                  onClick={() => takeBackGoal(side.id, t.key)}
+                                  aria-label={`Take back ${t.name}'s latest goal`}
+                                  title="Take back their latest goal"
+                                  className="ml-0.5 rounded-full px-1.5 text-muted hover:bg-rccg-purple-100"
+                                >
+                                  −
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {loose > 0 && tally.length > 0 && (
+                        <p className="text-xs text-muted">
+                          {loose} {loose === 1 ? "goal" : "goals"} without a scorer
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
 
             <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">
               {side.members.length} {side.members.length === 1 ? "player" : "players"}

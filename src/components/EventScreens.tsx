@@ -355,6 +355,22 @@ export function OverallBoard({ summary, large, final, bare }: { summary: EventSu
           </ul>
         </section>
       )}
+
+      {summary.topScorers && summary.topScorers.length > 0 && (
+        <section className="mx-auto max-w-4xl">
+          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-muted">Top scorers</p>
+          <ul className={`flex flex-wrap justify-center gap-2 ${large ? "text-2xl" : "text-sm"}`}>
+            {summary.topScorers.map((t) => (
+              <li key={`${t.name}|${t.team}`} className="rounded-full border border-line bg-white px-4 py-1.5">
+                <span aria-hidden="true">⚽ </span>
+                <span className="font-medium">{t.name}</span>
+                <span className="num ml-1.5 font-semibold text-rccg-green-700">{t.goals}</span>
+                {t.team && <span className="ml-1.5 text-xs text-muted">{t.team}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

@@ -98,6 +98,11 @@ export function buildStandingsText(
     }
   }
 
+  if (summary.topScorers?.length) {
+    lines.push("", "⚽ *Top scorers*");
+    for (const t of summary.topScorers) lines.push(`• ${t.name}: ${t.goals} ${t.goals === 1 ? "goal" : "goals"}${t.team ? ` (${t.team})` : ""}`);
+  }
+
   // Teams
   for (const l of summary.lineups) {
     lines.push("", `📊 *${many ? l.label : "Team points"}*`);

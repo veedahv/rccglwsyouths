@@ -290,6 +290,22 @@ export interface ExternalRound {
   placings: string[]; // player IDs, first place first. Not everyone has to be placed.
 }
 
+/** One goal (or point) credited to a player, in a team game that tracks who scored. */
+export interface ExternalScorer {
+  id: string;
+  sideId: string; // the team the goal counts for
+  playerId?: string;
+  name: string; // kept so the goal still has a name if the player is later moved or removed
+  at: string; // ISO time, for the order
+}
+
+/** A player's goals across the games of an event that tracked scorers. */
+export interface TopScorer {
+  name: string;
+  goals: number;
+  team: string;
+}
+
 export interface ExternalGame {
   id: string;
   title: string; // "Football", "Egg race"
@@ -300,6 +316,9 @@ export interface ExternalGame {
   // format "teams"
   sides?: GameSide[];
   scores?: Record<string, number>; // sideId -> goals/points
+  // Optional: for games where it matters who scored (football). Off unless someone turns it on for this game.
+  trackScorers?: boolean;
+  scorers?: ExternalScorer[]; // in the order the goals were scored
   // format "rounds"
   rounds?: ExternalRound[];
   createdAt: string;
@@ -342,6 +361,8 @@ export interface GameResult {
 export interface EventSummary {
   lineups: Lineup[];
   results: GameResult[];
+  /** Who scored the most, from outdoor games that tracked scorers. Missing when none did. */
+  topScorers?: TopScorer[];
 }
 
 /** What /gameOverlays/{key} holds while the event is not showing a game. */
