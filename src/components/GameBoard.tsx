@@ -157,6 +157,22 @@ function VerseWithBlanks({ text, large }: { text: string; large?: boolean }) {
   );
 }
 
+/** Guess the Song: bars that bounce while the song plays. They freeze when the clock isn't running or the answer is up. */
+function SongBars({ large, playing }: { large?: boolean; playing: boolean }) {
+  const delays = [0, 0.25, 0.5, 0.15, 0.4, 0.1, 0.35, 0.05, 0.3];
+  return (
+    <div className={`mx-auto flex items-end justify-center gap-1.5 ${large ? "h-40 gap-3" : "h-16"}`} aria-hidden="true">
+      {delays.map((d, i) => (
+        <span
+          key={i}
+          className={`h-full rounded-full bg-rccg-purple-700 ${large ? "w-7" : "w-3"} ${playing ? "eq-bar" : ""}`}
+          style={playing ? { animationDelay: `${d}s` } : { transform: `scaleY(${0.25 + ((i * 37) % 5) * 0.15})`, transformOrigin: "bottom" }}
+        />
+      ))}
+    </div>
+  );
+}
+
 /** Whose turn it is, and a reminder that a passed question is worth half. Shown above the question. */
 function TurnBanner({ session, large }: { session: GameSession; large?: boolean }) {
   const side = turnSide(session);
@@ -180,7 +196,7 @@ export function RoundView({ session, round, large, showAnswer, showHint, timer, 
   const isCap = game === "bibleOrCap" && round.answer === "Cap";
   const answerTone = isCap ? "text-rccg-red-600" : "text-rccg-green-700";
   // Scripture shows its verse; Cap shows where the saying really comes from.
-  const note = isCap ? round.explanation : round.reference;
+  const note = isCap ? round.explanation : game === "songGuess" && round.reference ? `by ${round.reference}` : round.reference;
   // Bible Relay: who found the verse first, and whether the verse is still being kept back.
   const found = game === "relay" ? session.sides.filter((s) => (round.awards[s.id] ?? 0) > 0).map((s) => s.name) : [];
   const waiting = game === "relay" && (!!hold || !round.prompt);
@@ -243,6 +259,26 @@ export function RoundView({ session, round, large, showAnswer, showHint, timer, 
 
       {game === "fillBlank" && <VerseWithBlanks text={round.prompt} large={large} />}
 
+      {game === "lyricsFill" && (
+        <>
+          <p className={`font-display font-semibold text-rccg-green-700 ${large ? "text-3xl" : "text-lg"}`}>Complete the lyrics</p>
+          <p className={`mx-auto max-w-4xl whitespace-pre-line font-display font-semibold leading-relaxed text-rccg-purple-800 ${large ? "text-4xl sm:text-6xl" : "text-2xl sm:text-3xl"}`}>
+            <span className="mr-2 text-rccg-green-700" aria-hidden="true">♪</span>
+            {round.prompt}
+            <span className="ml-1 text-muted" aria-hidden="true">…</span>
+          </p>
+          {!showAnswer && <p className={`text-muted ${large ? "text-2xl" : "text-sm"}`}>Carry on with the song…</p>}
+        </>
+      )}
+
+      {game === "songGuess" && (
+        <div className="space-y-4">
+          <SongBars large={large} playing={!showAnswer && (!timer?.enabled || timer.state === "running")} />
+          <p className={`font-display font-bold text-rccg-purple-800 ${large ? "text-7xl" : "text-3xl"}`}>Name that song</p>
+          {!showAnswer && <p className={`text-muted ${large ? "text-2xl" : "text-sm"}`}>Listen closely…</p>}
+        </div>
+      )}
+
       {game === "whoAmI" && <WhoAmIClues session={session} round={round} large={large} />}
 
       {game === "board" && (
@@ -268,7 +304,8 @@ export function RoundView({ session, round, large, showAnswer, showHint, timer, 
             className={[
               "font-display font-bold",
               game === "bibleOrCap" ? answerTone : "text-rccg-green-700",
-              large ? "text-4xl sm:text-6xl" : "text-2xl sm:text-3xl",
+              // A lyric is a whole line, so it gets a smaller size than a one-word answer.
+              game === "lyricsFill" ? (large ? "whitespace-pre-line text-3xl sm:text-5xl" : "whitespace-pre-line text-xl sm:text-2xl") : large ? "text-4xl sm:text-6xl" : "text-2xl sm:text-3xl",
             ].join(" ")}
           >
             {answerText}
@@ -444,16 +481,71 @@ export function QuizBoard({
   );
 }
 
+/** How many people the whole-audience leaderboard shows on the big screen. */
+const AUDIENCE_TOP = 5;
+
+/**
+ * The whole audience on the big screen: who has scored, best first, and who just got the round.
+ * There are no set sides, so only people who have points are listed (a long list would not fit).
+ */
+export function AudienceBoard({ session, large }: { session: GameSession; large?: boolean }) {
+  const ranked = rankSides(session).filter((r) => r.points > 0);
+  const shown = ranked.slice(0, AUDIENCE_TOP);
+  const more = ranked.length - shown.length;
+  const round = session.currentRound >= 0 ? session.rounds[session.currentRound] : undefined;
+  const gotIt = round ? session.sides.filter((s) => (round.awards[s.id] ?? 0) > 0) : [];
+  const worth = gotIt.map((s) => round?.awards[s.id] ?? 0);
+  const samePoints = worth.every((n) => n === worth[0]);
+  const names = gotIt.map((s) => s.name).join(" & ");
+
+  return (
+    <div className="space-y-4">
+      {round && gotIt.length > 0 && (
+        <p
+          key={gotIt.map((s) => `${s.id}:${round.awards[s.id]}`).join("|")}
+          className={`animate-pop rounded-2xl bg-rccg-green-600 text-center font-display font-black text-white ${large ? "px-6 py-4 text-5xl" : "px-4 py-2 text-xl"}`}
+        >
+          <span aria-hidden="true">🎉 </span>
+          {names} got it!{" "}
+          <span className="num">
+            {samePoints
+              ? `+${worth[0]}`
+              : `(${gotIt.map((s) => `${s.name} +${round.awards[s.id]}`).join(", ")})`}
+          </span>
+        </p>
+      )}
+      {ranked.length === 0 ? (
+        <p className={`text-center text-muted ${large ? "text-2xl" : "text-sm"}`}>Nobody has scored yet. Be the first!</p>
+      ) : (
+        <ol className="mx-auto w-full max-w-3xl divide-y divide-line rounded-2xl border border-line bg-white">
+          {shown.map((r) => (
+            <li key={r.side.id} className={`flex items-center gap-3 px-4 ${large ? "py-3 text-3xl" : "py-2 text-base"}`}>
+              <span className="num w-8 text-muted">{r.rank}</span>
+              <span className="min-w-0 flex-1 truncate font-display font-semibold text-rccg-purple-800">{r.side.name}</span>
+              <span className="num font-display font-bold text-rccg-purple-700">{r.points}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {more > 0 && <p className={`text-center text-muted ${large ? "text-xl" : "text-xs"}`}>+{more} more on the scoreboard</p>}
+    </div>
+  );
+}
+
 /** A slim row of score pills, made for sitting along the edge of a video. */
 export function ScoreStrip({ session, large }: { session: GameSession; large?: boolean }) {
   const ranked = rankSides(session);
   const best = ranked[0]?.points ?? 0;
   const pointsOf = new Map(ranked.map((r) => [r.side.id, r.points]));
   const pickerId = turnSide(session)?.id;
+  // Whole audience: there is no fixed set of sides, so show just the top three who have scored.
+  const audience = session.mode === "audience";
+  const sides = audience ? ranked.filter((r) => r.points > 0).slice(0, 3).map((r) => r.side) : session.sides;
+  if (audience && sides.length === 0) return null;
 
   return (
     <ul className="flex flex-wrap justify-center gap-3">
-      {session.sides.map((side) => {
+      {sides.map((side) => {
         const points = pointsOf.get(side.id) ?? 0;
         const leading = best > 0 && points === best;
         return (

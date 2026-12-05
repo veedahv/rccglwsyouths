@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Logo from "@/components/Logo";
 import HowToPlay from "@/components/HowToPlay";
 import CoupleGrid from "@/components/CoupleGrid";
-import { GameTag, QuizBoard, RoundView, Scoreboard } from "@/components/GameBoard";
+import { AudienceBoard, GameTag, QuizBoard, RoundView, Scoreboard } from "@/components/GameBoard";
 import { GameResult } from "@/components/ResultCard";
 import { GAME_LABEL, gameName, hasStarted } from "@/types/games";
 import { turnSide } from "@/lib/games";
@@ -417,7 +417,11 @@ export function SessionBigScreen({ session, timer }: { session: GameSession; tim
           round && <RoundView session={session} round={round} large showAnswer={session.revealed} timer={timer} hold={session.game === "relay" && !session.called} />
         )}
       </div>
-      <Scoreboard session={session} large pickerId={turnSide(session)?.id} pickerLabel={onBoard ? "Picks next" : "Their turn"} />
+      {session.mode === "audience" ? (
+        <AudienceBoard session={session} large />
+      ) : (
+        <Scoreboard session={session} large pickerId={turnSide(session)?.id} pickerLabel={onBoard ? "Picks next" : "Their turn"} />
+      )}
     </div>
   );
 }

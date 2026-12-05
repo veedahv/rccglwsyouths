@@ -12,7 +12,22 @@ interface Props {
   agenda: AgendaItem[];
   excos: ExcoMember[];
   canEdit: boolean;
-  onChange: (agenda: AgendaItem[]) => void; // caller persists (updateEventAgenda)
+  // The caller persists it (updateEventAgenda). `change` says what happened, so it can keep the
+  // "on now" marker on the same item when items move or go.
+  onChange: (agenda: AgendaItem[], change?: AgendaChange) => void;
+}
+
+export type AgendaChange = { type: "move"; from: number; to: number } | { type: "remove"; index: number };
+
+/** Where the "on now" marker ends up after a move or removal, so it stays on the same item. */
+export function remapNowIndex(now: number, change: AgendaChange): number {
+  if (now < 0) return now;
+  if (change.type === "remove") return now === change.index ? -1 : now > change.index ? now - 1 : now;
+  const { from, to } = change;
+  if (now === from) return to;
+  if (from < now && now <= to) return now - 1;
+  if (to <= now && now < from) return now + 1;
+  return now;
 }
 
 /**
@@ -37,8 +52,16 @@ export default function AgendaEditor({ agenda, excos, canEdit, onChange }: Props
 
   function remove() {
     if (deleting === null) return;
-    onChange(agenda.filter((_, i) => i !== deleting));
+    onChange(agenda.filter((_, i) => i !== deleting), { type: "remove", index: deleting });
     setDeleting(null);
+  }
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= agenda.length) return;
+    const next = [...agenda];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    onChange(next, { type: "move", from, to });
   }
 
   return (
@@ -64,9 +87,20 @@ export default function AgendaEditor({ agenda, excos, canEdit, onChange }: Props
                 {a.owner && <p className="text-xs text-muted">{ownerName(a.owner) ?? "Unknown"}</p>}
               </div>
               {canEdit && (
-                <button type="button" onClick={() => setEditing(i)} className="btn-ghost shrink-0" aria-label={`Edit ${a.item}`}>
-                  Edit
-                </button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} className="btn-ghost" aria-label={`Move ${a.item} up`} title="Move up">
+                    ↑
+                  </button>
+                  <button type="button" onClick={() => move(i, i + 1)} disabled={i === agenda.length - 1} className="btn-ghost" aria-label={`Move ${a.item} down`} title="Move down">
+                    ↓
+                  </button>
+                  <button type="button" onClick={() => setEditing(i)} className="btn-ghost" aria-label={`Edit ${a.item}`}>
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => setDeleting(i)} className="btn-ghost-danger" aria-label={`Remove ${a.item}`} title="Remove">
+                    ✕
+                  </button>
+                </div>
               )}
             </li>
           ))}

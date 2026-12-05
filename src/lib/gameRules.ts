@@ -16,15 +16,21 @@ function plural(n: number, word: string): string {
  * game is turn by turn or first to answer, and mentions the timer and the
  * number of rounds that were set up.
  */
-export function howToPlay(session: Pick<GameSession, "game" | "playMode" | "timerSeconds" | "rounds" | "sides">): HowToPlay {
+export function howToPlay(session: Pick<GameSession, "game" | "mode" | "playMode" | "timerSeconds" | "rounds" | "sides">): HowToPlay {
   const turns = session.playMode === "turns";
+  const audience = session.mode === "audience";
   const seconds = session.timerSeconds ?? 0;
   const timer = seconds > 0 ? `You have ${plural(seconds, "second")} for each ${session.game === "board" ? "clue" : "round"}.` : null;
   const sides = session.sides.map((s) => s.name);
   const sideList = sides.length <= 4 ? sides.join(", ") : `${sides.length} sides`;
 
   // How the points are won, which depends on the way the game is played.
-  const answering = turns
+  const answering = audience
+    ? [
+        "Everyone in the room is playing. Put your hand up or call out when you know the answer.",
+        "The first person to get it right wins the points, and the host puts them on the scoreboard.",
+      ]
+    : turns
     ? [
         "It is one side's turn at a time. Only the side whose turn it is may answer.",
         "A right answer wins the points. A miss can be passed to the next side for half points, or to no one.",
@@ -109,6 +115,30 @@ export function howToPlay(session: Pick<GameSession, "game" | "playMode" | "time
           "The book is revealed with the scene it shows.",
           ...(timer ? [timer] : []),
           `There are ${plural(session.rounds.length, "book")} to guess. The side with the most points wins.`,
+        ],
+      };
+    case "songGuess":
+      return {
+        summary: "A song or a tune is played. Name the song.",
+        steps: [
+          "The host plays a song or a tune. Listen closely.",
+          "Name the song. You don't need the whole title if it is clear which song you mean.",
+          ...answering,
+          "The title is revealed with who wrote or sang it.",
+          ...(timer ? [timer] : []),
+          `There are ${plural(session.rounds.length, "song")} to guess. ${audience ? "The person with the most points wins." : "The side with the most points wins."}`,
+        ],
+      };
+    case "lyricsFill":
+      return {
+        summary: "The start of a song is shown. Carry on with the lyrics.",
+        steps: [
+          "The opening line of a song appears on the screen. The host may sing it or play it.",
+          "Carry on with the lyrics: sing or say what comes next.",
+          ...answering,
+          "The lyric that comes next is revealed, with the song it comes from.",
+          ...(timer ? [timer] : []),
+          `There are ${plural(session.rounds.length, "song")} to continue. ${audience ? "The person with the most points wins." : "The side with the most points wins."}`,
         ],
       };
     case "fillBlank":

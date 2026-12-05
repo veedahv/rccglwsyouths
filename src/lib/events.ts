@@ -8,6 +8,8 @@ import {
   query,
   orderBy,
   onSnapshot,
+  writeBatch,
+  deleteField,
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
@@ -111,6 +113,18 @@ export async function updateEventPlanningNotes(id: string, planningNotes: string
 /** Was "minutes" — renamed since "minutes" implies a live meeting record, not a post-event writeup. */
 export async function updateEventAfterEventReport(id: string, afterEventReport: string): Promise<void> {
   await updateDoc(doc(db, "events", id), { afterEventReport });
+}
+
+/**
+ * Puts an event on hold, or resumes it. The event's contribution drive (if it has one) is held or
+ * resumed in the same write, so the two can never disagree. Resuming removes the flag.
+ */
+export async function setEventOnHold(id: string, onHold: boolean, contributionId?: string): Promise<void> {
+  const batch = writeBatch(db);
+  const value = onHold ? true : deleteField();
+  batch.update(doc(db, "events", id), { onHold: value });
+  if (contributionId) batch.update(doc(db, "contributions", contributionId), { onHold: value });
+  await batch.commit();
 }
 
 /** Links a contribution drive (created elsewhere) back to the event it was started for. */

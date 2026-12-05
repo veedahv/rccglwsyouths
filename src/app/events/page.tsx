@@ -99,8 +99,8 @@ function EventsInner() {
                     <p className="text-sm text-muted">{formatDate(e.date)}</p>
                     {e.theme && <p className="truncate text-sm italic text-muted">Theme: {e.theme}</p>}
                   </div>
-                  <Badge tone={hasHappened ? "gray" : "green"} dot>
-                    {hasHappened ? "Concluded" : "Upcoming"}
+                  <Badge tone={e.onHold ? "amber" : hasHappened ? "gray" : "green"} dot>
+                    {e.onHold ? "On hold" : hasHappened ? "Concluded" : "Upcoming"}
                   </Badge>
                 </Link>
               </li>

@@ -12,12 +12,13 @@ const STATUS_TONE: Record<ContributionStatus, Tone> = {
   ongoing: "green",
   upcoming: "purple",
   ended: "gray",
+  on_hold: "amber",
 };
 
 export function ContributionStatusBadge({
   contribution,
 }: {
-  contribution: Pick<Contribution, "createdAt" | "startDate" | "endDate">;
+  contribution: Pick<Contribution, "createdAt" | "startDate" | "endDate" | "onHold">;
 }) {
   const status = getContributionStatus(contribution);
   return (

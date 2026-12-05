@@ -3,19 +3,22 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { canPass, isTurnBased, saveSessionChange, startedByName, subscribeSession, syncOverlay, turnMultiplier, turnSide, whoAmIPoints } from "@/lib/games";
+import { canPass, individualSides, isTurnBased, saveSessionChange, startedByName, subscribeSession, syncOverlay, timerWaitsForHost, turnMultiplier, turnSide, whoAmIPoints } from "@/lib/games";
 import { setEventView, subscribeEvent, writeEventOverlay } from "@/lib/gameEvents";
 import { listExcos } from "@/lib/excos";
 import { useRoundTimer } from "@/lib/useRoundTimer";
+import { useAudiencePool } from "@/lib/useAudiencePool";
 import { useAuth } from "@/lib/useAuth";
 import RequireAuth from "@/components/RequireAuth";
 import { FinalResult, GameTag, QuizBoard, RoundView, Scoreboard } from "@/components/GameBoard";
 import ObsCard from "@/components/ObsCard";
 import HowToPlay from "@/components/HowToPlay";
 import CoupleGrid from "@/components/CoupleGrid";
+import AudiencePicker from "@/components/AudiencePicker";
+import HostMusic from "@/components/HostMusic";
 import { Page, PageHeader, Card, Badge, Loading, Notice, EmptyState } from "@/components/ui";
-import { GAME_LABEL, MODE_LABEL, gameHasHints, hasStarted } from "@/types/games";
-import type { GameEvent, GameSession } from "@/types/games";
+import { GAME_LABEL, MODE_LABEL, gameHasHints, gameHasMusic, hasStarted } from "@/types/games";
+import type { GameEvent, GamePlayer, GameSession, GameSide } from "@/types/games";
 import type { ExcoMember } from "@/types";
 
 const POINT_OPTIONS = [1, 2, 3, 5];
@@ -37,6 +40,8 @@ function RunInner() {
   const [event, setEvent] = useState<GameEvent | null>(null);
   const eventId = session?.eventId;
   const timer = useRoundTimer(session);
+  // Whole audience: the people the host can give points to. Only loaded for a whole-audience game.
+  const audiencePool = useAudiencePool(session?.mode === "audience", event);
 
   useEffect(() => {
     if (!eventId) return setEvent(null);
@@ -175,6 +180,7 @@ function RunInner() {
   const started = hasStarted(session);
   const awarded = round?.awards ?? {};
   const allPlayed = isBoard && session.rounds.every((r) => r.played);
+  const isAudience = session.mode === "audience";
   const isGrid = session.game === "spouses";
   const isRelay = session.game === "relay"; // Bible Couples: a grid of cards, not rounds
   const turns = isTurnBased(session);
@@ -215,7 +221,7 @@ function RunInner() {
     run({
       turnIndex: ((session.turnIndex ?? 0) + 1) % sideCount,
       passes: (session.passes ?? 0) + 1,
-      ...timerFields(timer.enabled ? "running" : "idle", timer.total),
+      ...timerFields(timer.enabled && !(round && timerWaitsForHost(session.game, round)) ? "running" : "idle", timer.total),
     });
   }
 
@@ -263,7 +269,11 @@ function RunInner() {
     run({ called: true, ...timerFields(timer.enabled ? "running" : "idle", timer.total) });
   }
 
-  function award(sideId: string) {
+  /**
+   * Gives points to a side. In a whole-audience game `joining` is the person being given points: they are
+   * added to the scoreboard the first time, and found again by their ID after that.
+   */
+  function award(sideId: string, joining?: GameSide) {
     if (!session || !round || finished) return;
     if (isRelay && !session.called) return; // nobody can have found a verse that hasn't been called
     const current = round.awards[sideId] ?? 0;
@@ -281,7 +291,13 @@ function RunInner() {
     // Awarding points means the answer was given, so show it on the big screen too.
     // (A penalty on the board doesn't reveal the answer: others can still try.)
     const penalty = takeAway;
-    run({ rounds, revealed: penalty ? session.revealed : true, ...(penalty ? {} : pauseIfRunning()) });
+    const sides = joining && !session.sides.some((s) => s.id === joining.id) ? [...session.sides, joining] : undefined;
+    run({ rounds, ...(sides ? { sides } : {}), revealed: penalty ? session.revealed : true, ...(penalty ? {} : pauseIfRunning()) });
+  }
+
+  /** Whole audience: give the points to someone picked from the list or typed in as a guest. */
+  function awardToPerson(player: GamePlayer) {
+    award(player.id, individualSides([player])[0]);
   }
 
   function clearRoundPoints() {
@@ -299,15 +315,19 @@ function RunInner() {
       const start = (((session!.turnStart ?? 0) + step) % sideCount + sideCount) % sideCount;
       turnFields = { turnStart: start, turnIndex: start, passes: 0 };
     }
+    const target = Math.min(Math.max(index, 0), session!.rounds.length - 1);
+    // Moving to another round starts its countdown straight away. Two games hold it back: in the Bible Relay
+    // the verse is hidden and the clock waits until the host calls it, and in the song games it waits until
+    // the host starts the song.
+    const holdClock = session!.game === "relay" || timerWaitsForHost(session!.game, session!.rounds[target]);
     run({
       ...turnFields,
-      currentRound: Math.min(Math.max(index, 0), session!.rounds.length - 1),
+      currentRound: target,
       revealed: false,
       // Who Am I? starts every round with its first clue showing.
       ...(session!.game === "whoAmI" ? { cluesShown: 1 } : {}),
-      // Moving to another round starts its countdown straight away, except in the Bible Relay,
-      // where the verse is hidden and the clock waits until the host calls it.
-      ...(session!.game === "relay" ? { called: false, ...timerFields("idle", timer.total) } : timerFields(timer.enabled ? "running" : "idle", timer.total)),
+      ...(session!.game === "relay" ? { called: false } : {}),
+      ...timerFields(!holdClock && timer.enabled ? "running" : "idle", timer.total),
     });
   }
 
@@ -364,7 +384,7 @@ function RunInner() {
     run({
       started: true,
       ...(isRelay ? { called: false } : {}),
-      ...timerFields(!isBoard && !isRelay && timer.enabled ? "running" : "idle", timer.total),
+      ...timerFields(!isBoard && !isRelay && timer.enabled && !(round && timerWaitsForHost(session!.game, round)) ? "running" : "idle", timer.total),
     });
   }
 
@@ -529,6 +549,9 @@ function RunInner() {
                     The verse is hidden from the big screen and the overlay until you call it.
                   </p>
                 )}
+                {gameHasMusic(session.game) && (
+                  <HostMusic key={session.currentRound} round={round} onPlay={timer.enabled && timer.state === "idle" ? startTimer : undefined} />
+                )}
                 {!session.revealed && !isRelay && (
                   <p className="text-center text-sm text-muted">
                     Answer (only you see this until you reveal it):{" "}
@@ -659,7 +682,9 @@ function RunInner() {
                   ? "Points are given with the buttons above."
                   : isRelay
                     ? "Tap the team that found the verse first. It stops the clock and gives them the points."
-                    : "Tap a side to give it points. Awarding points also reveals the answer."
+                    : isAudience
+                      ? "Pick who answered below, or tap someone who has already scored. Awarding points also reveals the answer."
+                      : "Tap a side to give it points. Awarding points also reveals the answer."
                 : undefined
             }
             action={
@@ -691,6 +716,23 @@ function RunInner() {
               )
             }
           >
+            {isAudience && canControl && !finished && (
+              <div className="mb-4">
+                <AudiencePicker
+                  people={audiencePool}
+                  scorers={session.sides}
+                  disabled={busy || takeAway}
+                  worth={shownAuto ?? pointValue}
+                  onAward={awardToPerson}
+                />
+                {takeAway && (
+                  <p className="mt-1 text-xs text-muted">Untick &ldquo;Take away&rdquo; to add someone new. To take points from someone, tap them below.</p>
+                )}
+              </div>
+            )}
+            {isAudience && session.sides.length === 0 ? (
+              <p className="text-sm text-muted">No one has scored yet. People join the scoreboard when you give them points.</p>
+            ) : (
             <Scoreboard
               session={session}
               onSideClick={canControl && !busy && !turns ? award : undefined}
@@ -698,6 +740,7 @@ function RunInner() {
               pickerId={pickerId}
               pickerLabel={turns ? "Their turn" : "Picks next"}
             />
+            )}
             {canControl && hasAwards && (
               <button disabled={busy} onClick={clearRoundPoints} className="btn-ghost-danger mt-3">
                 Clear this round's points

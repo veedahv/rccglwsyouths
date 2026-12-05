@@ -61,6 +61,11 @@ function lineupOf(session: GameSession): { key: string; label: string; identity:
   if (session.mode === "gender") {
     return { key: "gender", label: MODE_LABEL.gender, identity: (side) => side.id };
   }
+  // The whole audience is one lineup, however many people scored. People are matched by their ID, so
+  // anyone who scored in two audience games has their points added up.
+  if (session.mode === "audience") {
+    return { key: "audience", label: MODE_LABEL.audience, identity: (side) => side.id };
+  }
   if (session.mode === "teams") {
     const names = session.sides.map((s) => s.name.trim().toLowerCase()).sort();
     return {

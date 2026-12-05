@@ -118,7 +118,11 @@ function EventInner() {
 
   const summary = useMemo(() => summarizeEvent(sessions, externalGames), [sessions, externalGames]);
   const lineups = useMemo(
-    () => previousLineups(sessions).map(({ label, session }) => ({ label, mode: session.mode, sides: session.sides })),
+    // The whole audience has no fixed sides to reuse: anyone who scores is added, and their points add up by themselves.
+    () =>
+      previousLineups(sessions)
+        .filter(({ session }) => session.mode !== "audience")
+        .map(({ label, session }) => ({ label, mode: session.mode, sides: session.sides })),
     [sessions]
   );
 

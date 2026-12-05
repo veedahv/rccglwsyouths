@@ -5,7 +5,7 @@ import Link from "next/link";
 import { formatPersonName } from "@/lib/formatName";
 import { dealIntoTeams, genderSides, individualSides, newGuestId, shuffle, teamSides } from "@/lib/games";
 import { Field, Notice } from "@/components/ui";
-import { GAME_LABEL, MODE_LABEL, gameAlwaysTurns, gameCanChoosePlayMode, gameHasHints } from "@/types/games";
+import { GAME_LABEL, MODE_LABEL, gameAlwaysTurns, gameCanChoosePlayMode, gameHasHints, gameSupportsAudience } from "@/types/games";
 import type { GameKind, GameMode, GamePlayer, GameQuestion, GameSide, PlayMode } from "@/types/games";
 import type { Youth } from "@/types";
 
@@ -56,6 +56,8 @@ const GAMES: { value: GameKind; description: string }[] = [
   { value: "bibleOrCap", description: "A quote is shown. Is it Scripture, or is it cap (a saying that is not in the Bible)?" },
   { value: "emoji", description: "A few emojis are shown. Guess the Bible story, character or miracle." },
   { value: "bookGuess", description: "Emojis show one scene from a book of the Bible. Which book is it? Easy, medium and hard." },
+  { value: "songGuess", description: "A song or a tune is played. Who can name it? Hymns, worship songs, instrumentals." },
+  { value: "lyricsFill", description: "A line from a song is shown with words missing. Who can complete the lyrics?" },
   { value: "relay", description: "In person. Teams race to find a called verse in the Bible. The first team to find it wins the points." },
   { value: "spouseQuiz", description: "A Bible person is named. Who was their husband or wife? Some had more than one." },
   { value: "spouses", description: "A memory game. Flip two cards at a time to find Bible couples. Sides take turns." },
@@ -70,6 +72,7 @@ const MODES: { value: GameMode; description: string }[] = [
   { value: "duel", description: "One youth against another. Either can be a guest." },
   { value: "selected", description: "Pick the youths who play. Each plays for themselves. Guests can join." },
   { value: "random", description: "The app draws youths at random. Each plays for themselves." },
+  { value: "audience", description: "Everyone in the room plays. You give the points to whoever answers, and they join the scoreboard." },
 ];
 
 const MAX_TEAMS = 4;
@@ -128,6 +131,8 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
     if (inEvent && title === GAME_LABEL[game]) setTitle(GAME_LABEL[next]);
     setGame(next);
     setCategories([]);
+    // The quiz board, Bible Couples and the Bible Relay need set sides, so the whole audience can't play them.
+    if (mode === "audience" && !gameSupportsAudience(next)) setMode("gender");
   }
 
   function toggleCategory(name: string) {
@@ -228,7 +233,9 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
 
   /* ----- how it is played ----- */
 
-  const playMode: PlayMode = gameAlwaysTurns(game) ? "turns" : game === "relay" ? "free" : chosenPlayMode;
+  const audience = !reused && mode === "audience";
+  // The whole audience has no sides to take turns, so it is always first to answer.
+  const playMode: PlayMode = audience ? "free" : gameAlwaysTurns(game) ? "turns" : game === "relay" ? "free" : chosenPlayMode;
   // The sides as they will be, so "who goes first" can list them before the game is created.
   const sidePreview: string[] = reused
     ? reused.sides.map((s) => s.name)
@@ -265,6 +272,7 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
     if (reused) sides = reused.sides;
     else if (mode === "gender") sides = genderSides();
     else if (mode === "teams") sides = teamSides(teamNames.slice(0, teamCount), teamOf, players);
+    else if (mode === "audience") sides = []; // people are added as they score, from the run screen
     else sides = individualSides(players);
 
     // "Random" is settled here, once the sides are known. A choice that no longer exists (fewer
@@ -353,7 +361,7 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               {game !== "board" && (
-                <Field label={game === "spouses" ? "Number of couples" : "Number of rounds"} className="w-40">
+                <Field label={game === "spouses" ? "Number of couples" : game === "songGuess" ? "Number of songs" : "Number of rounds"} className="w-40">
                   <input
                     type="number"
                     min={1}
@@ -366,9 +374,9 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
               )}
               {game !== "spouses" && (
               <Field
-                label={game === "board" ? "Seconds per clue" : game === "relay" ? "Seconds to find it" : "Seconds per round"}
+                label={game === "board" ? "Seconds per clue" : game === "relay" ? "Seconds to find it" : game === "songGuess" ? "Seconds to guess" : "Seconds per round"}
                 className="w-40"
-                hint="0 means no timer."
+                hint={game === "songGuess" ? "0 means no timer. The clock starts when you start the song." : "0 means no timer."}
               >
                 <input
                   type="number"
@@ -437,28 +445,42 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
         ) : (
         <>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {MODES.map((m) => (
-            <label
-              key={m.value}
-              className={[
-                "flex cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-sm transition-colors",
-                mode === m.value ? "border-rccg-green-500 bg-rccg-green-50" : "border-line bg-white hover:border-rccg-purple-300",
-              ].join(" ")}
-            >
-              <span className="flex items-center gap-2 font-medium">
-                <input
-                  type="radio"
-                  name="game-mode"
-                  checked={mode === m.value}
-                  onChange={() => changeMode(m.value)}
-                  className="accent-rccg-green-600"
-                />
-                {MODE_LABEL[m.value]}
-              </span>
-              <span className="text-xs text-muted">{m.description}</span>
-            </label>
-          ))}
+          {MODES.map((m) => {
+            const unavailable = m.value === "audience" && !gameSupportsAudience(game);
+            return (
+              <label
+                key={m.value}
+                className={[
+                  "flex flex-col gap-0.5 rounded-lg border p-3 text-sm transition-colors",
+                  unavailable ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+                  mode === m.value ? "border-rccg-green-500 bg-rccg-green-50" : "border-line bg-white hover:border-rccg-purple-300",
+                ].join(" ")}
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <input
+                    type="radio"
+                    name="game-mode"
+                    checked={mode === m.value}
+                    disabled={unavailable}
+                    onChange={() => changeMode(m.value)}
+                    className="accent-rccg-green-600"
+                  />
+                  {MODE_LABEL[m.value]}
+                </span>
+                <span className="text-xs text-muted">
+                  {unavailable ? `${GAME_LABEL[game]} needs set sides, so the whole audience can't play it.` : m.description}
+                </span>
+              </label>
+            );
+          })}
         </div>
+
+        {mode === "audience" && (
+          <Notice tone="info">
+            No one needs to be picked now. During the game, tap whoever answers first, choose their name (or type a guest) and give them the
+            points. People appear on the scoreboard once they score, and the big screen shows the top five.
+          </Notice>
+        )}
 
         {mode === "teams" && (
           <div className="rounded-lg border border-line bg-white p-3">
@@ -512,7 +534,7 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
           </div>
         )}
 
-        {mode !== "gender" && (
+        {mode !== "gender" && mode !== "audience" && (
           <div className="rounded-lg border border-line bg-white p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted">
@@ -660,7 +682,7 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
         </>
         )}
 
-        {mode !== "gender" && (
+        {mode !== "gender" && mode !== "audience" && (
           <div className="rounded-lg border border-line bg-white p-3">
             <p className="text-sm text-muted">
               Picking from <span className="num font-semibold text-ink">{available.length}</span>{" "}
@@ -699,7 +721,11 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
       {/* ---------- how it is played ---------- */}
       <fieldset className="space-y-3">
         <legend className="label">How are questions answered?</legend>
-        {gameCanChoosePlayMode(game) ? (
+        {audience ? (
+          <p className="text-sm text-muted">
+            With the whole audience, whoever answers first and gets it right wins the points. You choose who that was.
+          </p>
+        ) : gameCanChoosePlayMode(game) ? (
           <div className="grid gap-2 sm:grid-cols-2">
             {(
               [

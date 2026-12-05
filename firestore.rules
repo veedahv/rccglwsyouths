@@ -108,7 +108,12 @@ service cloud.firestore {
     // as dues; readable by every exco.
     match /contributions/{contributionId} {
       allow read: if isExco();
-      allow write: if hasPermission('canEditFinance');
+      allow create, delete: if hasPermission('canEditFinance');
+      // Whoever can edit events may also put an event's drive on hold or resume it (that is the
+      // only field they can change here); everything else stays finance-only.
+      allow update: if hasPermission('canEditFinance') ||
+        (hasPermission('canEditEvents') &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['onHold']));
 
       match /pledges/{youthId} {
         allow read: if isExco();

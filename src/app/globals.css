@@ -132,6 +132,16 @@
   animation: overlay-pop 0.35s ease-out;
 }
 
+/* Guess the Song: bars that bounce while the song is playing. */
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.2); }
+  50% { transform: scaleY(1); }
+}
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+
 /* Confetti: each piece falls from above the screen, spinning and drifting sideways. */
 @keyframes confetti-fall {
   0% { transform: translate3d(0, -12vh, 0) rotate(0deg); opacity: 1; }

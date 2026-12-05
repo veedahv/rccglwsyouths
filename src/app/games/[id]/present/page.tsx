@@ -7,7 +7,7 @@ import { useRoundTimer } from "@/lib/useRoundTimer";
 import RequireAuth from "@/components/RequireAuth";
 import HowToPlay from "@/components/HowToPlay";
 import CoupleGrid from "@/components/CoupleGrid";
-import { GameTag, QuizBoard, RoundView, Scoreboard } from "@/components/GameBoard";
+import { AudienceBoard, GameTag, QuizBoard, RoundView, Scoreboard } from "@/components/GameBoard";
 import { GameResult } from "@/components/ResultCard";
 import PresentFrame from "@/components/PresentFrame";
 import { Loading, Notice } from "@/components/ui";
@@ -87,7 +87,11 @@ function PresentInner() {
               )
             )}
           </div>
-          <Scoreboard session={session} large pickerId={turnSide(session)?.id} pickerLabel={onBoard ? "Picks next" : "Their turn"} />
+          {session.mode === "audience" ? (
+            <AudienceBoard session={session} large />
+          ) : (
+            <Scoreboard session={session} large pickerId={turnSide(session)?.id} pickerLabel={onBoard ? "Picks next" : "Their turn"} />
+          )}
         </div>
       )}
     </PresentFrame>

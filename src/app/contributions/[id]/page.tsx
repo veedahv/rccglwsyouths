@@ -209,6 +209,13 @@ function ContributionDetailInner({ id }: { id: string }) {
           </div>
         </Card>
 
+        {status === "on_hold" && (
+          <Notice tone="warning">
+            This contribution is on hold because its event is on hold. It resumes when the event does. Pledges
+            and payments can still be recorded in the meantime.
+          </Notice>
+        )}
+
         {status === "ended" && (
           <Notice tone="info">
             This contribution ended on {formatDate(contribution.endDate)}. Late pledges and payments can

@@ -133,7 +133,7 @@ function ContributionsInner() {
   // Ongoing drives first, then upcoming ones, then everything that's ended
   // (most recently ended on top). Ended drives still accept late payments.
   const today = todayISO();
-  const rank = { ongoing: 0, upcoming: 1, ended: 2 } as const;
+  const rank = { ongoing: 0, upcoming: 1, on_hold: 2, ended: 3 } as const;
   const current = contributions
     .filter((c) => getContributionStatus(c, today) !== "ended")
     .sort((a, b) => rank[getContributionStatus(a, today)] - rank[getContributionStatus(b, today)]);

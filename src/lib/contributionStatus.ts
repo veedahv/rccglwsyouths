@@ -6,14 +6,15 @@ import { daysBetween, formatDate, todayISO } from "./format";
  * is officially closed (the item was bought, the event happened) — it
  * never blocks recording a late pledge or a late payment.
  */
-export type ContributionStatus = "upcoming" | "ongoing" | "ended";
+export type ContributionStatus = "upcoming" | "ongoing" | "ended" | "on_hold";
 
-type Dated = Pick<Contribution, "createdAt" | "startDate" | "endDate">;
+type Dated = Pick<Contribution, "createdAt" | "startDate" | "endDate"> & { onHold?: boolean };
 
 export const CONTRIBUTION_STATUS_LABEL: Record<ContributionStatus, string> = {
   upcoming: "Upcoming",
   ongoing: "Ongoing",
   ended: "Ended",
+  on_hold: "On hold",
 };
 
 /** Contributions created before start dates existed fall back to their creation date. */
@@ -22,6 +23,7 @@ export function contributionStartDate(c: Dated): string {
 }
 
 export function getContributionStatus(c: Dated, today: string = todayISO()): ContributionStatus {
+  if (c.onHold) return "on_hold"; // a pause wins over the dates until it is resumed
   if (contributionStartDate(c) > today) return "upcoming";
   // The end date itself is still part of the drive; it's "ended" the day after.
   if (c.endDate && c.endDate < today) return "ended";
@@ -38,6 +40,7 @@ export function contributionPeriod(c: Dated): string {
 export function contributionTiming(c: Dated, today: string = todayISO()): string {
   const status = getContributionStatus(c, today);
 
+  if (status === "on_hold") return "Paused until it resumes";
   if (status === "upcoming") {
     const days = daysBetween(today, contributionStartDate(c));
     return days === 1 ? "Starts tomorrow" : `Starts in ${days} days`;

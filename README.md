@@ -232,6 +232,24 @@ A new game in the normal game setup. Emojis show one scene from a book of the Bi
 - **One scene, one book**: the starter clues are chosen so each fits only one book (a ship on water would also fit Jesus calming the storm, so it isn't used). The clue form reminds you to check this.
 - Starter clues (about 40, across about 30 books) load with "Load starter questions". Works turn by turn or first to answer, like Emoji Bible Trivia. Emoji clues only for now; picture art can come later.
 
+### Guess the Song
+The host plays a song or a tune and the room names it. The big screen shows bouncing bars and "Name that song" (the bars stop when the clock stops or the answer is up); the reveal shows the title and "by" the artist.
+- **Playing the song**: by default you play it yourself, from your phone or the sound desk. A question can also carry an optional **link to the clip**: a direct audio link (`.mp3`, `.m4a`, a Firebase Storage link…) plays in a player on your run screen, and any other link (YouTube, Spotify…) opens in a new tab. The clip plays on the device you run the game from, so connect that device to the speakers. A **note for the host** (e.g. "play from 0:45, the chorus") is shown next to it. The link and the note are never sent to the big screen or the overlay.
+- **The clock waits for you**: unlike other games, the countdown does not start when a round opens. It starts when you press **Start timer**, or when you press play on the clip.
+- **Question bank**: "Guess the Song" tab. Fields: title (the answer), artist or writer, optional hint, optional clip link, optional host note. Bulk format: `title | artist | hint | audio link`. The starter set is 42 titles (hymns and worship songs, with writers and short hints). It has no lyrics and no audio, so add the songs your youths actually sing.
+
+### Complete the Lyrics
+The start of a gospel song is shown (between a ♪ and a "…") and the room carries on with the lyrics. The reveal shows the lyric that comes next, with the song and artist. There are no blanks: a question is an **opening line**, **what comes next**, and optionally the song and artist.
+- A round can have the same optional clip link and host note as Guess the Song (for example "play the intro, then stop the track before the next line"). If it has either, the clock waits for you to press Start timer, like Guess the Song.
+- **Question bank**: "Complete the Lyrics" tab. Bulk format: `opening line | the lyric that comes next | song and artist | audio link`. There is no starter set: the lyrics are yours to add.
+
+### Whole audience (a way of choosing who plays)
+In the setup form, **Who is playing?** now has **Whole audience**: nobody is picked beforehand, because the whole room plays. It works for every game except the quiz board, Bible Couples and the Bible Relay (they need set sides), and it is always first to answer.
+- **Running it**: the Scoreboard card on the run screen has a **Who got it?** box. Search for a name and tap it to give them the points (Enter picks the only match). Someone who isn't on the list can be typed in and added as a guest. People join the scoreboard the first time they are given points; after that they appear as buttons you can tap again. Inside a games event the list is the people marked present (and guests); otherwise it is every active youth. The hosts are never listed. **Take away** still works by tapping someone who is already on the board.
+- **Screens**: the big screen shows who just got the round ("🎉 Ada got it! +1") and the top five, with "+N more" for the rest. The overlay's score strip shows the top three, and nothing until someone has scored.
+- **Games events**: all whole-audience games in an event are one lineup, "Whole audience", and a person's points are added up across them by their ID (so Ada's points from Guess the Song and Complete the Lyrics are one total). Whole audience is not offered as "same sides as an earlier game", since there are no fixed sides.
+- Data: `GameSession.mode` is `"audience"` and `sides` starts empty; a person is added to `sides` (as a one-person side) when first awarded. Questions gained optional `audioUrl` and `cue` fields, copied onto each round.
+
 ### Teasers (own tab)
 Quick warm-up games, 60 to 90 seconds each, for random people: no teams, points or question bank.
 - **Games > Teasers** (`/games/teasers`): the list of teasers, with **Play**, **Edit**, **Delete**, **New teaser** and **Load starter set** (4-letter books, books starting with J, the minor prophets, the 12 disciples, the fruit of the Spirit). A teaser is a title, a prompt, a list of answers (with optional aliases), a timer and how the host picks answers, so new ones need no new code.

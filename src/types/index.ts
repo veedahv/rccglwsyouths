@@ -134,6 +134,10 @@ export interface Contribution {
   // and fall back to createdAt (see lib/contributionStatus.ts).
   startDate?: string;
   endDate?: string; // optional — unset while the drive is still open-ended
+  // Set while the drive is paused. For an event's drive this follows the event: putting the
+  // event on hold or resuming it changes both together (see setEventOnHold in lib/events.ts).
+  // Like the dates, it is informational: pledges and payments can still be recorded.
+  onHold?: boolean;
   createdBy: string; // excoId
   createdAt: string;
 }
@@ -362,6 +366,7 @@ export interface ChurchEvent {
   tasks: EventTask[];
   planningNotes?: string; // freeform thoughts/suggestions while planning, before the event happens
   afterEventReport?: string; // what used to be called "minutes" for an event — written once it's concluded
+  onHold?: boolean; // paused for now; the linked contribution is held with it. Missing means not on hold.
   contributionId?: string; // set once a contribution drive has been started for this event
   screen?: EventScreen; // big-screen settings: what is shown, plus its colours and icons
   gamesEventId?: string; // set when a games event (/gameEvents/{id}) is linked to this event

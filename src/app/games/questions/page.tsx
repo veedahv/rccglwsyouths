@@ -31,9 +31,46 @@ interface FormState {
   statement: string;
   isTrue: boolean;
   reference: string;
+  audioUrl: string; // songGuess and lyricsFill: link to the clip
+  cue: string; // songGuess and lyricsFill: a note only the host sees
 }
 
-const EMPTY: FormState = { category: "", emojis: "", clues: "", value: "100", answer: "", hint: "", statement: "", isTrue: true, reference: "" };
+const EMPTY: FormState = {
+  category: "",
+  emojis: "",
+  clues: "",
+  value: "100",
+  answer: "",
+  hint: "",
+  statement: "",
+  isTrue: true,
+  reference: "",
+  audioUrl: "",
+  cue: "",
+};
+
+/** The two optional fields the song games share: a link to the clip and a note for the host. */
+function MusicFields({ form, setForm, cueHint }: { form: FormState; setForm: (f: FormState) => void; cueHint: string }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field
+        label="Link to the clip (optional)"
+        hint="A link to an audio file (.mp3, .m4a…) plays on your run screen. A YouTube or other page link opens in a new tab. Leave it empty to play the song from your own device."
+      >
+        <input
+          type="url"
+          value={form.audioUrl}
+          onChange={(e) => setForm({ ...form, audioUrl: e.target.value })}
+          placeholder="https://…"
+          className="input"
+        />
+      </Field>
+      <Field label="Note for the host (optional)" hint={`Only you see this. ${cueHint}`}>
+        <input value={form.cue} onChange={(e) => setForm({ ...form, cue: e.target.value })} className="input" />
+      </Field>
+    </div>
+  );
+}
 
 function QuestionsInner() {
   const { hasPermission } = useAuth();
@@ -76,7 +113,7 @@ function QuestionsInner() {
   const shown = ofGame.filter((q) => {
     if (categoryFilter && q.category !== categoryFilter) return false;
     if (!search) return true;
-    const hay = `${q.answer ?? ""} ${q.statement ?? ""} ${q.emojis ?? ""} ${q.hint ?? ""} ${(q.clues ?? []).join(" ")}`.toLowerCase();
+    const hay = `${q.answer ?? ""} ${q.statement ?? ""} ${q.emojis ?? ""} ${q.hint ?? ""} ${q.reference ?? ""} ${(q.clues ?? []).join(" ")}`.toLowerCase();
     return hay.includes(search.toLowerCase());
   });
 
@@ -101,6 +138,8 @@ function QuestionsInner() {
       statement: q.statement ?? "",
       isTrue: q.isTrue ?? true,
       reference: (q.isTrue === false ? q.explanation : q.reference) ?? "",
+      audioUrl: q.audioUrl ?? "",
+      cue: q.cue ?? "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -129,6 +168,11 @@ function QuestionsInner() {
       if (!form.emojis.trim()) return setError("Enter the emojis.");
       if (!form.answer.trim()) return setError(game === "bookGuess" ? "Enter the book." : "Enter the answer.");
     }
+    if (game === "songGuess" && !form.answer.trim()) return setError("Enter the title of the song.");
+    if (game === "lyricsFill") {
+      if (!form.statement.trim()) return setError("Enter the opening line of the song.");
+      if (!form.answer.trim()) return setError("Enter the lyric that comes next.");
+    }
     if (game === "fillBlank") {
       if (!form.statement.trim()) return setError("Enter the verse.");
       const problem = blankProblem(form.statement.trim(), form.answer);
@@ -150,6 +194,8 @@ function QuestionsInner() {
 
     const note = form.reference.trim();
     const hint = form.hint.trim();
+    const audioUrl = form.audioUrl.trim();
+    const cue = form.cue.trim();
     let data: Omit<GameQuestion, "id" | "createdAt">;
     // On edit, empty strings (not undefined) are sent for optional fields so
     // clearing one really clears it; undefined fields are skipped by the save.
@@ -169,6 +215,12 @@ function QuestionsInner() {
     } else if (game === "bookGuess") {
       data = { game, category, emojis: form.emojis.trim(), answer: form.answer.trim(), reference: note || undefined };
       clearing = { reference: note };
+    } else if (game === "songGuess") {
+      data = { game, category, answer: form.answer.trim(), reference: note || undefined, hint: hint || undefined, audioUrl: audioUrl || undefined, cue: cue || undefined };
+      clearing = { reference: note, hint, audioUrl, cue };
+    } else if (game === "lyricsFill") {
+      data = { game, category, statement: form.statement.trim(), answer: form.answer.trim(), reference: note || undefined, audioUrl: audioUrl || undefined, cue: cue || undefined };
+      clearing = { reference: note, audioUrl, cue };
     } else if (game === "fillBlank") {
       data = { game, category, statement: form.statement.trim(), answer: form.answer.trim(), reference: note || undefined };
       clearing = { reference: note };
@@ -508,6 +560,57 @@ function QuestionsInner() {
               </>
             )}
 
+            {game === "songGuess" && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Song title" hint="The answer. Shown when you reveal it.">
+                    <input value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} className="input" />
+                  </Field>
+                  <Field label="Artist or writer (optional)" hint="Shown under the title on reveal.">
+                    <input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} className="input" />
+                  </Field>
+                </div>
+                <Field label="Hint (optional)" hint="Shown on the screen. Describe the song, don't quote it.">
+                  <input value={form.hint} onChange={(e) => setForm({ ...form, hint: e.target.value })} className="input" />
+                </Field>
+                <MusicFields form={form} setForm={setForm} cueHint="e.g. play from 0:45, the chorus. Or: play the intro on the keyboard." />
+              </>
+            )}
+
+            {game === "lyricsFill" && (
+              <>
+                <Field label="Opening line" hint="How the song starts: the line or two shown on the screen. Keep it short so it fits.">
+                  <textarea
+                    value={form.statement}
+                    onChange={(e) => setForm({ ...form, statement: e.target.value })}
+                    rows={2}
+                    placeholder="The first line of the song"
+                    className="input"
+                  />
+                </Field>
+                <Field label="What comes next" hint="The lyric that follows, which players have to continue with. Shown when you reveal the answer.">
+                  <textarea
+                    value={form.answer}
+                    onChange={(e) => setForm({ ...form, answer: e.target.value })}
+                    rows={2}
+                    placeholder="The next line or two"
+                    className="input"
+                  />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Song and artist (optional)" hint="Shown when the answer is revealed.">
+                    <input
+                      value={form.reference}
+                      onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                      placeholder="Song title, Artist"
+                      className="input"
+                    />
+                  </Field>
+                </div>
+                <MusicFields form={form} setForm={setForm} cueHint="e.g. play the intro, then stop the track before the next line." />
+              </>
+            )}
+
             {game === "fillBlank" && (
               <>
                 <Field label="Verse" hint="Type ___ (three underscores) where a word is missing.">
@@ -704,6 +807,17 @@ function QuestionsInner() {
                       batch, and give each point level its own line.
                     </>
                   )}
+                  {game === "songGuess" && (
+                    <>
+                      Format: <code>title | artist | hint | audio link</code>. Only the title is needed.
+                    </>
+                  )}
+                  {game === "lyricsFill" && (
+                    <>
+                      Format: <code>opening line | the lyric that comes next | song and artist | audio link</code> (the last two are
+                      optional). Lines without both the opening and what comes next are skipped.
+                    </>
+                  )}
                   {game === "fillBlank" && (
                     <>
                       Format: <code>verse with ___ | missing words | reference</code>. Several missing words are
@@ -719,6 +833,10 @@ function QuestionsInner() {
                   placeholder={
                     game === "scramble"
                       ? "Moses | Led Israel out of Egypt\nEsther | Became queen and saved her people"
+                      : game === "songGuess"
+                        ? "Amazing Grace | John Newton | Written by a former slave ship captain\nWay Maker | Sinach"
+                      : game === "lyricsFill"
+                        ? "The opening line of the song | The lyric that comes next | Song title, Artist"
                       : game === "relay"
                         ? "John 3:16 | 1\nNahum 1:7 | 3"
                       : game === "spouseQuiz"
@@ -844,6 +962,33 @@ function QuestionsInner() {
                       <span className="font-semibold text-rccg-purple-800">{q.answer}</span>
                       {q.reference && <span className="text-muted"> · {q.reference}</span>}
                     </p>
+                  </>
+                )}
+                {q.game === "songGuess" && (
+                  <>
+                    <p className="font-semibold text-rccg-purple-800">{q.answer}</p>
+                    {(q.reference || q.hint) && <p className="text-sm text-muted">{[q.reference, q.hint].filter(Boolean).join(" · ")}</p>}
+                    {(q.audioUrl || q.cue) && (
+                      <p className="mt-0.5 text-xs text-muted">
+                        {q.audioUrl && <span aria-label="Has a clip">🎧 clip </span>}
+                        {q.cue && <span>· {q.cue}</span>}
+                      </p>
+                    )}
+                  </>
+                )}
+                {q.game === "lyricsFill" && (
+                  <>
+                    <p className="text-sm text-ink">♪ {q.statement} …</p>
+                    <p className="mt-1 text-sm">
+                      <span className="font-semibold text-rccg-purple-800">{q.answer}</span>
+                      {q.reference && <span className="text-muted"> · {q.reference}</span>}
+                    </p>
+                    {(q.audioUrl || q.cue) && (
+                      <p className="mt-0.5 text-xs text-muted">
+                        {q.audioUrl && <span aria-label="Has a clip">🎧 clip </span>}
+                        {q.cue && <span>· {q.cue}</span>}
+                      </p>
+                    )}
                   </>
                 )}
                 {q.game === "fillBlank" && (

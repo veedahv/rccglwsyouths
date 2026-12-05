@@ -652,3 +652,57 @@ export const RELAY_STARTER: Record<string, RelayEntry[]> = {
     ["3 John 1:4", 3],
   ],
 };
+
+// Guess the Song. Only titles, writers and short hints: there are no lyrics here, and no audio. The host
+// plays each one from their own device (or adds a clip link to the question in the question bank). Add
+// the songs your youths actually sing, especially local worship songs, and edit or delete any of these.
+type SongEntry = [title: string, artist: string, hint: string];
+
+export const SONG_GUESS_STARTER: Record<string, SongEntry[]> = {
+  Hymns: [
+    ["Amazing Grace", "John Newton", "Written by a former slave ship captain"],
+    ["Holy, Holy, Holy", "Reginald Heber", "A hymn about the Trinity"],
+    ["It Is Well with My Soul", "Horatio Spafford", "Written after a family tragedy at sea"],
+    ["Blessed Assurance", "Fanny Crosby", "Written by a prolific blind hymn writer"],
+    ["To God Be the Glory", "Fanny Crosby", ""],
+    ["Great Is Thy Faithfulness", "Thomas Chisholm", "Inspired by Lamentations 3:22-23"],
+    ["What a Friend We Have in Jesus", "Joseph Scriven", "Written to comfort his mother"],
+    ["Rock of Ages", "Augustus Toplady", ""],
+    ["Come Thou Fount of Every Blessing", "Robert Robinson", "Mentions a stone of help (1 Samuel 7:12)"],
+    ["Joy to the World", "Isaac Watts", "A Christmas carol based on Psalm 98"],
+    ["O for a Thousand Tongues to Sing", "Charles Wesley", ""],
+    ["And Can It Be", "Charles Wesley", ""],
+    ["Hark! The Herald Angels Sing", "Charles Wesley", "A Christmas carol"],
+    ["Abide with Me", "Henry Francis Lyte", "Traditionally sung before the FA Cup Final"],
+    ["Nearer, My God, to Thee", "Sarah Flower Adams", "Linked in legend to the Titanic"],
+    ["Just As I Am", "Charlotte Elliott", "Often sung at altar calls"],
+    ["When I Survey the Wondrous Cross", "Isaac Watts", "A hymn about the cross"],
+    ["Be Thou My Vision", "Traditional Irish hymn", ""],
+    ["Count Your Blessings", "Johnson Oatman Jr.", ""],
+    ["Onward, Christian Soldiers", "Sabine Baring-Gould", ""],
+    ["Praise to the Lord, the Almighty", "Joachim Neander", ""],
+    ["Silent Night", "Joseph Mohr and Franz Gruber", "A Christmas carol first sung in Austria"],
+    ["How Great Thou Art", "Carl Boberg and Stuart K. Hine", "Began as a Swedish poem"],
+  ],
+  "Worship songs": [
+    ["Way Maker", "Sinach", "A Nigerian worship song that went worldwide"],
+    ["I Know Who I Am", "Sinach", ""],
+    ["Excess Love", "Mercy Chinwo", ""],
+    ["Oceans (Where Feet May Fail)", "Hillsong United", ""],
+    ["10,000 Reasons (Bless the Lord)", "Matt Redman", "Based on Psalm 103"],
+    ["What a Beautiful Name", "Hillsong Worship", ""],
+    ["Good Good Father", "Pat Barrett (also Chris Tomlin)", ""],
+    ["Reckless Love", "Cory Asbury", ""],
+    ["Goodness of God", "Bethel Music (also CeCe Winans)", ""],
+    ["Who You Say I Am", "Hillsong Worship", ""],
+    ["Graves into Gardens", "Elevation Worship", ""],
+    ["Great Are You Lord", "All Sons & Daughters", ""],
+    ["Gratitude", "Brandon Lake", ""],
+    ["Jireh", "Elevation Worship and Maverick City Music", ""],
+    ["Mighty to Save", "Hillsong Worship", ""],
+    ["Shout to the Lord", "Darlene Zschech", ""],
+    ["How Great Is Our God", "Chris Tomlin", ""],
+    ["Blessed Be Your Name", "Matt Redman", ""],
+    ["Here I Am to Worship", "Tim Hughes", ""],
+  ],
+};

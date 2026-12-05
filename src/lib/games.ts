@@ -25,6 +25,7 @@ import {
   SPOUSES_STARTER,
   SPOUSE_QUIZ_STARTER,
   RELAY_STARTER,
+  SONG_GUESS_STARTER,
 } from "./gameStarterBank";
 import { BLANK, gameAlwaysTurns, hasStarted } from "@/types/games";
 import type {
@@ -159,7 +160,7 @@ export async function deleteQuestions(ids: string[]): Promise<void> {
 
 function questionKey(q: Pick<GameQuestion, "game" | "category" | "answer" | "statement" | "emojis" | "value">): string {
   const body =
-    q.game === "scramble" || q.game === "whoAmI"
+    q.game === "scramble" || q.game === "whoAmI" || q.game === "songGuess"
       ? q.answer ?? ""
       : q.game === "relay"
         ? q.statement ?? ""
@@ -230,6 +231,12 @@ export async function seedStarterQuestions(existing: GameQuestion[]): Promise<nu
       if (!have.has(questionKey(q))) toAdd.push(q);
     }
   }
+  for (const [category, entries] of Object.entries(SONG_GUESS_STARTER)) {
+    for (const [answer, reference, hint] of entries) {
+      const q = { game: "songGuess" as const, category, answer, reference, hint: hint || undefined, createdAt: now };
+      if (!have.has(questionKey(q))) toAdd.push(q);
+    }
+  }
   for (const [category, entries] of Object.entries(FILL_BLANK_STARTER)) {
     for (const [statement, answer, reference] of entries) {
       const q = { game: "fillBlank" as const, category, statement, answer, reference, createdAt: now };
@@ -271,6 +278,9 @@ export async function seedStarterQuestions(existing: GameQuestion[]): Promise<nu
  * - Bible Relay: "reference | points", e.g. "John 3:16 | 1"
  * - Bible Couples: "person | spouse | reference" (reference optional)
  * - Guess the Book: "emojis | book | scene" (scene optional), e.g. "🐋🧍‍♂️ | Jonah | Jonah swallowed by a great fish (Jonah 1-2)"
+ * - Guess the Song: "title | artist | hint | audio link", only the title is needed
+ * - Complete the Lyrics: "opening line | the lyric that comes next | song and artist | audio link"
+ *   (the last two are optional)
  * - Fill in the missing word: "verse with ___ | missing words | reference",
  *   with several missing words separated by commas, in order
  * - Who Am I?: "answer | clue 1 | clue 2 | clue 3 ..." (hardest clue first,
@@ -333,6 +343,25 @@ export function parseBulk(
         continue;
       }
       questions.push({ game, category, statement: parts[0], answer: parts[1], value, reference: parts[3] || undefined });
+    } else if (game === "songGuess") {
+      if (!parts[0]) {
+        skipped++;
+        continue;
+      }
+      questions.push({
+        game,
+        category,
+        answer: parts[0],
+        reference: parts[1] || undefined,
+        hint: parts[2] || undefined,
+        audioUrl: parts[3] || undefined,
+      });
+    } else if (game === "lyricsFill") {
+      if (!parts[0] || !parts[1]) {
+        skipped++;
+        continue;
+      }
+      questions.push({ game, category, statement: parts[0], answer: parts[1], reference: parts[2] || undefined, audioUrl: parts[3] || undefined });
     } else if (game === "fillBlank") {
       if (!parts[0] || !parts[1] || blankProblem(parts[0], parts[1])) {
         skipped++;
@@ -457,6 +486,31 @@ export function questionToRound(q: GameQuestion): GameRound {
         prompt: q.emojis ?? "",
         answer: (q.answer ?? "").trim(),
         reference: q.reference,
+        category: q.category,
+        awards: {},
+      };
+    case "songGuess":
+      return {
+        questionId: q.id,
+        // The screen only says it is a song. Everything else (the title, the artist, the clip) is for the host.
+        prompt: "Name that song",
+        answer: (q.answer ?? "").trim(),
+        reference: q.reference,
+        hint: q.hint,
+        audioUrl: q.audioUrl,
+        cue: q.cue,
+        category: q.category,
+        awards: {},
+      };
+    case "lyricsFill":
+      return {
+        questionId: q.id,
+        // The screen shows how the song starts. The answer is the lyric that comes next.
+        prompt: (q.statement ?? "").trim(),
+        answer: (q.answer ?? "").trim(),
+        reference: q.reference,
+        audioUrl: q.audioUrl,
+        cue: q.cue,
         category: q.category,
         awards: {},
       };
@@ -588,7 +642,9 @@ export async function createSession(data: {
   firstTurn?: number; // index into `sides` of the side that goes first (turn by turn)
 }): Promise<string> {
   const { board, playMode: chosenMode, firstTurn, ...rest } = data;
-  const playMode: PlayMode = gameAlwaysTurns(data.game) ? "turns" : data.game === "relay" ? "free" : chosenMode ?? "free";
+  // The whole audience always plays first to answer: there are no sides to take turns.
+  const playMode: PlayMode =
+    data.mode === "audience" ? "free" : gameAlwaysTurns(data.game) ? "turns" : data.game === "relay" ? "free" : chosenMode ?? "free";
   const first = Math.min(Math.max(firstTurn ?? 0, 0), Math.max(data.sides.length - 1, 0));
   const overlayKey = data.eventId ? "" : newOverlayKey();
   const session: Omit<GameSession, "id"> = {
@@ -774,6 +830,23 @@ export function whoAmIPoints(session: Pick<GameSession, "cluesShown">, round: Pi
   const total = round.clues?.length ?? 1;
   const shown = Math.min(Math.max(session.cluesShown ?? 1, 1), total);
   return Math.max(1, total - shown + 1);
+}
+
+/**
+ * A song game's countdown waits for the host: the song has to play first, so the clock starts when the
+ * host presses Start timer (or plays the clip on the run screen). The same goes for a lyrics round that
+ * has a clip or a host note. Every other round starts its countdown as soon as it opens.
+ */
+export function timerWaitsForHost(game: GameKind, round?: Pick<GameRound, "audioUrl" | "cue">): boolean {
+  return game === "songGuess" || (game === "lyricsFill" && !!(round?.audioUrl || round?.cue));
+}
+
+/**
+ * Can this link be played with an audio player? Streaming pages (YouTube, Spotify, Drive…) can't, so
+ * the run screen offers those as a link to open in another tab instead.
+ */
+export function isDirectAudio(url: string): boolean {
+  return /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)(\?|#|$)/i.test(url) || /firebasestorage\.googleapis\.com|storage\.googleapis\.com/i.test(url);
 }
 
 /* ------------------------------------------------------------------ */

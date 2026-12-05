@@ -23,11 +23,13 @@ export default function EventHero({
   hasHappened,
   canEdit,
   onEdit,
+  onToggleHold,
 }: {
   event: ChurchEvent;
   hasHappened: boolean;
   canEdit: boolean;
   onEdit: () => void;
+  onToggleHold: () => void; // asks first, then puts the event on hold or resumes it
 }) {
   const empty = canEdit ? "Not set yet" : "—";
   return (
@@ -39,10 +41,10 @@ export default function EventHero({
             <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-medium">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-rccg-purple-700/15 px-2.5 py-0.5">
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${hasHappened ? "bg-rccg-purple-700/60" : "bg-rccg-green-500"}`}
+                  className={`h-1.5 w-1.5 rounded-full ${event.onHold ? "bg-amber-500" : hasHappened ? "bg-rccg-purple-700/60" : "bg-rccg-green-500"}`}
                   aria-hidden="true"
                 />
-                {hasHappened ? "Concluded" : "Upcoming"}
+                {event.onHold ? "On hold" : hasHappened ? "Concluded" : "Upcoming"}
               </span>
               <span className="text-rccg-purple-700/70">{countdown(event.date)}</span>
             </div>
@@ -50,9 +52,14 @@ export default function EventHero({
           </div>
 
           {canEdit && (
-            <button type="button" onClick={onEdit} className="btn btn-sm bg-rccg-purple-800 text-white hover:bg-rccg-purple-500">
-              Edit event
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={onToggleHold} className="btn-secondary btn-sm">
+                {event.onHold ? "Resume event" : "Put on hold"}
+              </button>
+              <button type="button" onClick={onEdit} className="btn btn-sm bg-rccg-purple-800 text-white hover:bg-rccg-purple-500">
+                Edit event
+              </button>
+            </div>
           )}
         </div>
 

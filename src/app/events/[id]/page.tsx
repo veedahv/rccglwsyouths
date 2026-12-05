@@ -13,6 +13,7 @@ import {
   updateEventPlanningNotes,
   updateEventAfterEventReport,
   updateEventScreen,
+  setEventOnHold,
 } from "@/lib/events";
 import { listExcos } from "@/lib/excos";
 import { listEventDocuments } from "@/lib/eventDocuments";
@@ -39,12 +40,14 @@ import EventContributionPanel from "@/components/EventContributionPanel";
 import EventGamesPanel from "@/components/EventGamesPanel";
 import EventScreenCard from "@/components/EventScreenCard";
 import AttendanceChecklist from "@/components/AttendanceChecklist";
-import AgendaEditor from "@/components/AgendaEditor";
+import AgendaEditor, { remapNowIndex, type AgendaChange } from "@/components/AgendaEditor";
+import { screenOf } from "@/lib/eventScreen";
 import TaskAssignment from "@/components/TaskAssignment";
 import EditableSection from "@/components/EditableSection";
 import StartEventContribution from "@/components/StartEventContribution";
 import EventDocuments from "@/components/EventDocuments";
 import { Page, PageHeader, Card, Loading, Notice } from "@/components/ui";
+import { ConfirmDialog } from "@/components/Modal";
 import type {
   ChurchEvent,
   ExcoMember,
@@ -74,6 +77,8 @@ function EventDetailInner({ id }: { id: string }) {
   const [contributionStats, setContributionStats] = useState<ContributionStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [confirmingHold, setConfirmingHold] = useState(false);
+  const [holdBusy, setHoldBusy] = useState(false);
 
   const [editingDetails, setEditingDetails] = useState(false);
   const [showStartContribution, setShowStartContribution] = useState(false);
@@ -151,11 +156,43 @@ function EventDetailInner({ id }: { id: string }) {
     }
   }
 
-  function handleAgendaChange(agenda: AgendaItem[]) {
+  function handleAgendaChange(agenda: AgendaItem[], change?: AgendaChange) {
     if (!event) return;
     const previous = event;
-    setEvent({ ...event, agenda }); // optimistic
-    void attempt(() => updateEventAgenda(id, agenda), () => setEvent(previous));
+    // Moving or removing items must not leave the big screen's "on now" marker on the wrong one.
+    const screen = screenOf(event);
+    const now = screen.nowIndex ?? -1;
+    const newNow = change ? remapNowIndex(now, change) : now;
+    const newScreen: EventScreen | undefined = event.screen && newNow !== now ? { ...screen, nowIndex: newNow } : undefined;
+    setEvent({ ...event, agenda, ...(newScreen ? { screen: newScreen } : {}) }); // optimistic
+    void attempt(
+      async () => {
+        await updateEventAgenda(id, agenda);
+        if (newScreen) await updateEventScreen(id, newScreen);
+      },
+      () => setEvent(previous)
+    );
+  }
+
+  // Holds or resumes the event together with its contribution drive (one write for both).
+  async function handleToggleHold() {
+    if (!event) return;
+    const previousEvent = event;
+    const previousContribution = contribution;
+    const onHold = !event.onHold;
+    const flag = (o: boolean) => (o ? { onHold: true } : { onHold: undefined });
+    setHoldBusy(true);
+    setEvent({ ...event, ...flag(onHold) });
+    if (contribution) setContribution({ ...contribution, ...flag(onHold) });
+    const ok = await attempt(
+      () => setEventOnHold(id, onHold, event.contributionId),
+      () => {
+        setEvent(previousEvent);
+        setContribution(previousContribution);
+      }
+    );
+    setHoldBusy(false);
+    if (ok) setConfirmingHold(false);
   }
 
   function handleScreenChange(screen: EventScreen) {
@@ -266,7 +303,37 @@ function EventDetailInner({ id }: { id: string }) {
           </>
         }
       />
-      <EventHero event={event} hasHappened={hasHappened} canEdit={canEditEvent} onEdit={() => setEditingDetails(true)} />
+      <EventHero
+        event={event}
+        hasHappened={hasHappened}
+        canEdit={canEditEvent}
+        onEdit={() => setEditingDetails(true)}
+        onToggleHold={() => setConfirmingHold(true)}
+      />
+
+      {event.onHold && (
+        <Notice tone="warning" className="mb-4">
+          This event is on hold.
+          {event.contributionId ? " Its contribution drive is on hold too." : ""} Everything stays as it is, and nothing is lost.
+          {canEditEvent ? " Use Resume event when it is back on." : ""}
+        </Notice>
+      )}
+
+      <ConfirmDialog
+        open={confirmingHold}
+        title={event.onHold ? "Resume this event?" : "Put this event on hold?"}
+        subject={{ name: event.title, detail: formatDate(event.date) }}
+        description={
+          event.onHold
+            ? `The event goes back to normal${event.contributionId ? ", and its contribution drive resumes with it" : ""}.`
+            : `The event is marked as on hold${event.contributionId ? ", and its contribution drive is put on hold with it" : ""}. Nothing is deleted, and you can resume it any time.`
+        }
+        confirmLabel={event.onHold ? "Resume event" : "Put on hold"}
+        busyLabel={event.onHold ? "Resuming…" : "Putting on hold…"}
+        busy={holdBusy}
+        onConfirm={handleToggleHold}
+        onCancel={() => !holdBusy && setConfirmingHold(false)}
+      />
 
       {pageError && (
         <Notice tone="error" className="mb-4">

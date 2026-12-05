@@ -3,7 +3,19 @@ import type { TeaserRun } from "@/types/teasers";
 // they are grouped, and awards points round by round (version 1 is
 // admin-scored; youths answering on their own phones is a later feature).
 
-export type GameKind = "scramble" | "bibleOrCap" | "emoji" | "fillBlank" | "whoAmI" | "board" | "bookGuess" | "spouses" | "spouseQuiz" | "relay";
+export type GameKind =
+  | "scramble"
+  | "bibleOrCap"
+  | "emoji"
+  | "fillBlank"
+  | "whoAmI"
+  | "board"
+  | "bookGuess"
+  | "songGuess"
+  | "lyricsFill"
+  | "spouses"
+  | "spouseQuiz"
+  | "relay";
 
 export const GAME_LABEL: Record<GameKind, string> = {
   scramble: "Scrambled words",
@@ -13,6 +25,8 @@ export const GAME_LABEL: Record<GameKind, string> = {
   whoAmI: "Who Am I?",
   board: "Quiz board",
   bookGuess: "Guess the Book",
+  songGuess: "Guess the Song",
+  lyricsFill: "Complete the Lyrics",
   spouses: "Bible Couples",
   spouseQuiz: "Name the Spouse",
   relay: "Bible Relay",
@@ -30,7 +44,21 @@ export function hasStarted(session: { started?: boolean }): boolean {
 
 /** Games where a question can carry a hint the admin can hide. */
 export function gameHasHints(game: GameKind): boolean {
-  return game === "scramble" || game === "emoji" || game === "fillBlank";
+  return game === "scramble" || game === "emoji" || game === "fillBlank" || game === "songGuess";
+}
+
+/** Games where the host plays a song or a tune (from the question's clip, or from their own device). */
+export function gameHasMusic(game: GameKind): boolean {
+  return game === "songGuess" || game === "lyricsFill";
+}
+
+/**
+ * Can the whole audience play this game? Anyone in the room answers and the host gives the points to
+ * whoever got it. The quiz board and Bible Couples are turn by turn, and the Bible Relay is a race
+ * between teams, so they need set sides.
+ */
+export function gameSupportsAudience(game: GameKind): boolean {
+  return game !== "board" && game !== "spouses" && game !== "relay";
 }
 
 /**
@@ -80,6 +108,13 @@ export const BLANK = "___";
 // - spouseQuiz ("Name the Spouse", the plain quiz version of Bible Couples): `statement` is a
 //   person, `answer` is their spouse, and several correct answers can be listed, separated by
 //   commas (Jacob: "Rachel, Leah"). `category` is the Testament, `reference` is optional.
+// - songGuess ("Guess the Song"): the host plays a song or a tune and players name it. `answer` is the
+//   title, `reference` is the artist or writer (shown on reveal), `hint` is optional (e.g. "A hymn from
+//   1779"), `audioUrl` is an optional link to the clip so the host can play it from the run screen, and
+//   `cue` is a note only the host sees (e.g. "play from 0:45, the chorus"). `category` could be "Hymns".
+// - lyricsFill ("Complete the Lyrics"): `statement` is the opening of the song (a line or two) that is shown,
+//   `answer` is the lyric that comes next, which players have to continue with, and `reference` is the
+//   song and artist. `audioUrl` and `cue` work as above (e.g. play the intro, or the track up to that line).
 // - relay ("Bible Relay", an in-person race): `statement` is a Bible reference that is called
 //   out (e.g. "John 3:16"), `category` is the difficulty (Easy, Medium or Hard) and `value` is
 //   the points for the team that finds it first.
@@ -99,6 +134,8 @@ export interface GameQuestion {
   isTrue?: boolean; // bibleOrCap only
   reference?: string; // bibleOrCap (Scripture only), emoji and fillBlank (e.g. "Philippians 4:13")
   explanation?: string; // bibleOrCap, Cap only (where the saying really comes from)
+  audioUrl?: string; // songGuess and lyricsFill: link to the clip, played from the host's run screen only
+  cue?: string; // songGuess and lyricsFill: a note for the host, never shown on a screen
   createdAt: string;
 }
 
@@ -108,7 +145,8 @@ export type GameMode =
   | "teams" // Team A vs Team B (2 to 4 teams)
   | "duel" // one youth vs another (either can be a guest)
   | "selected" // picked youths (plus guests), each playing for themselves
-  | "random"; // youths drawn at random, each playing for themselves
+  | "random" // youths drawn at random, each playing for themselves
+  | "audience"; // the whole room plays. There are no set sides: whoever answers is added and given the points.
 
 export const MODE_LABEL: Record<GameMode, string> = {
   gender: "Boys vs Girls",
@@ -116,6 +154,7 @@ export const MODE_LABEL: Record<GameMode, string> = {
   duel: "1 vs 1",
   selected: "Selected youths",
   random: "Random draw",
+  audience: "Whole audience",
 };
 
 export interface GamePlayer {
@@ -145,6 +184,8 @@ export interface GameRound {
   hint?: string;
   reference?: string;
   explanation?: string;
+  audioUrl?: string; // songGuess and lyricsFill: host only, never sent to the overlay
+  cue?: string; // songGuess and lyricsFill: host only, never sent to the overlay
   category: string;
   awards: Record<string, number>; // sideId -> points won this round
 }
@@ -158,6 +199,7 @@ export interface GameSession {
   title: string;
   game: GameKind;
   mode: GameMode;
+  // Whole audience: starts empty. Someone is added here the first time they are given points.
   sides: GameSide[];
   rounds: GameRound[];
   currentRound: number; // index into rounds. On a quiz board, -1 means "showing the board".
