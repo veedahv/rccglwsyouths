@@ -9,11 +9,14 @@ import { screenLook } from "@/lib/agendaCategories";
 import RequireAuth from "@/components/RequireAuth";
 import FullscreenButton from "@/components/FullscreenButton";
 import EventScreenView from "@/components/EventScreenView";
+import GamesEventScreen from "@/components/GamesEventScreen";
+import { screenOf } from "@/lib/eventScreen";
 import { Loading, Notice } from "@/components/ui";
 import type { ChurchEvent, ExcoMember } from "@/types";
 
 // The big screen for an event. It only listens: the cover, the agenda, the colours and icons
 // are all chosen on the event page, and this screen follows. It sits on top of the app's sidebar.
+// With "Games" picked it shows the linked games event instead, and follows the games pages.
 function PresentInner() {
   const { id } = useParams<{ id: string }>();
   const [event, setEvent] = useState<ChurchEvent | null>(null);
@@ -50,6 +53,11 @@ function PresentInner() {
         <Notice tone="error">{error ?? "This event was not found."}</Notice>
       </div>
     );
+  }
+
+  // "Games": show the linked games event live. What is on it is controlled from the games pages.
+  if (event.gamesEventId && screenOf(event).view === "games") {
+    return <GamesEventScreen gamesEventId={event.gamesEventId} exitHref={`/events/${event.id}`} />;
   }
 
   const dark = screenLook(event).dark;

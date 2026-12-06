@@ -94,29 +94,37 @@ export async function createPledge(
   contributionId: string,
   youthId: string,
   pledgedAmount: number,
-  items: { name: string; quantity: number }[] = []
+  items: { name: string; quantity: number; unit?: string }[] = []
 ): Promise<void> {
   const pledge: Pledge = {
     youthId,
     pledgedAmount,
     redeemedAmount: 0,
     payments: [],
-    items: items.map((i) => ({ id: newItemId(), name: i.name.trim(), quantity: i.quantity, received: 0 })),
+    items: items.map((i) => cleanPledgedItem({ id: newItemId(), name: i.name, quantity: i.quantity, received: 0, unit: i.unit })),
   };
   await setDoc(doc(db, `contributions/${contributionId}/pledges/${youthId}`), pledge);
 }
 
+/** Trims the text and leaves the unit out when it is empty, because Firestore rejects `undefined`. */
+function cleanPledgedItem(item: PledgedItem): PledgedItem {
+  const { unit, ...rest } = item;
+  const trimmed = unit?.trim();
+  return { ...rest, name: item.name.trim(), ...(trimmed ? { unit: trimmed } : {}) };
+}
+
 /**
- * Replaces the items on an existing pledge (adding, removing, changing a
- * quantity, or recording how many have been received are all just edits to
- * this list). Allowed at any time — including after a contribution has ended.
+ * Replaces the items on an existing pledge (adding, removing, changing the
+ * name, unit or quantity, or recording how many have been received are all
+ * just edits to this list). Allowed at any time — including after a
+ * contribution has ended.
  */
 export async function setPledgeItems(
   contributionId: string,
   youthId: string,
   items: PledgedItem[]
 ): Promise<void> {
-  await updateDoc(doc(db, `contributions/${contributionId}/pledges/${youthId}`), { items });
+  await updateDoc(doc(db, `contributions/${contributionId}/pledges/${youthId}`), { items: items.map(cleanPledgedItem) });
 }
 
 /**
@@ -218,6 +226,7 @@ export async function addExternalSupport(
 /** One kind of item across everyone's pledges, e.g. all the chairs. */
 export interface ItemTotal {
   name: string;
+  unit?: string; // the same item in a different unit stays on its own line
   pledged: number;
   received: number;
 }
@@ -267,7 +276,7 @@ export interface ExternalItemTotal {
 /** One kind of item that has come in, from youths and outside supporters together. */
 export interface ReceivedItemLine {
   name: string;
-  unit?: string; // only outside supporters give a unit
+  unit?: string;
   quantity: number;
 }
 
@@ -291,8 +300,8 @@ export interface ContributionStats {
   /** totalReceived as a share of totalPledged; null when nothing is pledged. */
   percentReceived: number | null;
   /**
-   * Pledged items rolled up by name (case-insensitive). Quantities are only
-   * ever added within the same item, never across different items.
+   * Pledged items rolled up by name and unit (case-insensitive). Quantities are only
+   * ever added within the same item and unit, never across different ones.
    */
   itemTotals: ItemTotal[];
   /**
@@ -349,8 +358,9 @@ export function computeStats(pledges: Pledge[], externalSupport: ExternalSupport
     }
 
     for (const item of p.items ?? []) {
-      const key = item.name.trim().toLowerCase();
-      const total = itemMap.get(key) ?? { name: item.name.trim(), pledged: 0, received: 0 };
+      const unit = item.unit?.trim() || undefined;
+      const key = `${item.name.trim().toLowerCase()}|${(unit ?? "").toLowerCase()}`;
+      const total = itemMap.get(key) ?? { name: item.name.trim(), unit, pledged: 0, received: 0 };
       total.pledged += item.quantity;
       total.received += item.received;
       itemMap.set(key, total);
@@ -388,7 +398,7 @@ export function computeStats(pledges: Pledge[], externalSupport: ExternalSupport
     line.quantity += quantity;
     lineMap.set(key, line);
   };
-  for (const t of itemTotals) addLine(t.name, undefined, t.received);
+  for (const t of itemTotals) addLine(t.name, t.unit, t.received);
   for (const t of externalItemTotals) addLine(t.name, t.unit, t.received);
   const receivedItemLines = [...lineMap.values()].sort(
     (a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)

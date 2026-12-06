@@ -1,9 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import EventScreenView from "@/components/EventScreenView";
 import { ICON_SETS, ICON_SET_ORDER, PALETTES, PALETTE_ORDER, screenOf } from "@/lib/eventScreen";
+import { subscribeEvent } from "@/lib/gameEvents";
 import { Card } from "@/components/ui";
+import type { GameEvent } from "@/types/games";
 import type { ChurchEvent, EventScreen, ExcoMember, ScreenIconSet, ScreenPalette } from "@/types";
 
 interface Props {
@@ -22,6 +25,18 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
   const screen = screenOf(event);
   const agenda = event.agenda ?? [];
   const now = screen.nowIndex ?? -1;
+  const gamesOn = screen.view === "games";
+  const gamesId = event.gamesEventId;
+
+  // The linked games event, only to say what its screen is showing. It is controlled from the games pages.
+  const [gamesEvent, setGamesEvent] = useState<GameEvent | null>(null);
+  useEffect(() => {
+    if (!gamesId || !gamesOn) {
+      setGamesEvent(null);
+      return;
+    }
+    return subscribeEvent(gamesId, setGamesEvent, () => setGamesEvent(null));
+  }, [gamesId, gamesOn]);
 
   const set = (patch: Partial<EventScreen>) => onChange({ ...screen, ...patch });
 
@@ -32,7 +47,7 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
   return (
     <Card
       title="Big screen"
-      description="The cover, the agenda and each item for the projector or TV. Open it in a second window and it follows what you pick here."
+      description="The cover, the agenda, each item and, when games are linked, the games, for the projector or TV. Open it in a second window and it follows what you pick here."
       action={
         <Link href={`/events/${event.id}/present`} target="_blank" className="btn-secondary btn-sm">
           Open screen
@@ -40,25 +55,47 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
       }
     >
       <div className="overflow-hidden rounded-xl border border-line shadow-sm">
-        <div className="aspect-video w-full">
-          <EventScreenView event={event} excos={excos} />
-        </div>
+        {gamesOn && gamesId ? (
+          <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-mist p-4 text-center">
+            <p className="text-lg font-semibold text-ink">{gamesEvent?.title ?? "Games"}</p>
+            <p className="text-sm text-muted">
+              The screen is showing the games:{" "}
+              {gamesEvent
+                ? gamesEvent.view === "game"
+                  ? "the game being played"
+                  : gamesEvent.view === "standings"
+                    ? "the standings"
+                    : gamesEvent.view === "final"
+                      ? "the final result"
+                      : "the cover"
+                : "loading…"}
+              . What shows is controlled from the games pages.
+            </p>
+            <Link href={`/games/events/${gamesId}`} className="btn-secondary btn-sm">
+              Run the games
+            </Link>
+          </div>
+        ) : (
+          <div className="aspect-video w-full">
+            <EventScreenView event={event} excos={excos} />
+          </div>
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {(["cover", "agenda", "item"] as const).map((v) => (
+        {(gamesId ? (["cover", "agenda", "item", "games"] as const) : (["cover", "agenda", "item"] as const)).map((v) => (
           <button
             key={v}
             disabled={!canEdit}
             onClick={() => set({ view: v })}
             className={screen.view === v ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
           >
-            {v === "cover" ? "Cover" : v === "agenda" ? "Agenda" : "Item"}
+            {v === "cover" ? "Cover" : v === "agenda" ? "Agenda" : v === "item" ? "Item" : "Games"}
           </button>
         ))}
       </div>
 
-      {screen.view !== "cover" && canEdit && agenda.length > 0 && (
+      {screen.view !== "cover" && !gamesOn && canEdit && agenda.length > 0 && (
         <div className="mt-3 rounded-lg bg-mist p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium uppercase tracking-wide text-muted">
@@ -95,7 +132,7 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
           </ol>
         </div>
       )}
-      {screen.view !== "cover" && agenda.length === 0 && <p className="mt-3 text-xs text-muted">Add agenda items on this page and they will show here.</p>}
+      {screen.view !== "cover" && !gamesOn && agenda.length === 0 && <p className="mt-3 text-xs text-muted">Add agenda items on this page and they will show here.</p>}
 
       {canEdit && (
         <div className="mt-5 space-y-4 border-t border-line pt-4">

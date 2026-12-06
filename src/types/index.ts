@@ -144,12 +144,15 @@ export interface Contribution {
 
 // Something a youth has pledged to bring instead of (or as well as) money —
 // e.g. 10 chairs, 2 crates of drinks. `received` is how many have actually
-// been brought so far.
+// been brought so far. Like items given by outside supporters, the numbers can
+// be halves (0.5) and there is an optional free-text `unit` ("bags", "crates").
+// Pledges made before units existed have no unit and whole numbers.
 export interface PledgedItem {
   id: string;
   name: string;
   quantity: number; // how many were pledged
   received: number; // how many have been brought so far
+  unit?: string;
 }
 
 // /contributions/{contributionId}/pledges/{youthId}
@@ -338,7 +341,9 @@ export interface EventExpense {
 }
 
 // How an event looks on the big screen (see lib/eventScreen.ts and /events/[id]/present).
-export type ScreenView = "cover" | "agenda" | "item"; // "item" shows the agenda item that is on now, in its category's look
+// "item" shows the agenda item that is on now, in its category's look. "games" shows the linked games event
+// live (its cover, the game being played, the standings, the final result); it is controlled from the games pages.
+export type ScreenView = "cover" | "agenda" | "item" | "games";
 export type ScreenPalette = "white" | "navy" | "sky" | "green" | "red" | "gold" | "dark";
 export type ScreenIconSet = "love" | "food" | "community" | "football" | "outdoor" | "worship" | "celebration" | "learning";
 

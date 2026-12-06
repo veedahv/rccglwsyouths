@@ -240,14 +240,14 @@ function ContributionDetailInner({ id }: { id: string }) {
                   {stats.itemTotals.map((t) => {
                     const remaining = Math.max(0, t.pledged - t.received);
                     return (
-                      <tr key={t.name.toLowerCase()}>
+                      <tr key={`${t.name.toLowerCase()}|${(t.unit ?? "").toLowerCase()}`}>
                         <td className="font-medium">{t.name}</td>
-                        <td className="num text-right">{t.pledged}</td>
-                        <td className="num text-right">{t.received}</td>
+                        <td className="num text-right">{formatQuantity(t.pledged)}{t.unit ? ` ${t.unit}` : ""}</td>
+                        <td className="num text-right">{formatQuantity(t.received)}{t.unit ? ` ${t.unit}` : ""}</td>
                         <td
                           className={`num text-right ${remaining > 0 ? "font-medium text-rccg-red-600" : "text-muted"}`}
                         >
-                          {remaining > 0 ? remaining : "—"}
+                          {remaining > 0 ? `${formatQuantity(remaining)}${t.unit ? ` ${t.unit}` : ""}` : "—"}
                         </td>
                       </tr>
                     );

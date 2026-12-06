@@ -11,7 +11,7 @@ import {
 import { getPledgeStatus, pledgeStatusLabel, PledgeStatus } from "@/lib/contributionStatus";
 import { useAuth } from "@/lib/useAuth";
 import { formatPersonName } from "@/lib/formatName";
-import { naira, todayISO } from "@/lib/format";
+import { formatQuantity, naira, todayISO } from "@/lib/format";
 import ItemEntry from "@/components/ItemEntry";
 import { Badge, EmptyState, Field, Notice, Tone } from "@/components/ui";
 import type { Pledge, PledgedItem, Youth, PaymentMethod } from "@/types";
@@ -37,10 +37,10 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
   const [addingYouthId, setAddingYouthId] = useState("");
   const [addAmount, setAddAmount] = useState("");
   // Items entered while adding a new pledge, saved together with it.
-  const [addItems, setAddItems] = useState<{ name: string; quantity: number }[]>([]);
-  // Whose items panel is open, and unsaved edits to the numbers in it.
+  const [addItems, setAddItems] = useState<{ name: string; quantity: number; unit?: string }[]>([]);
+  // Whose items panel is open, and unsaved edits to the items in it.
   const [itemsYouthId, setItemsYouthId] = useState<string | null>(null);
-  const [itemDraft, setItemDraft] = useState<Record<string, { quantity?: string; received?: string }>>({});
+  const [itemDraft, setItemDraft] = useState<Record<string, { name?: string; unit?: string; quantity?: string; received?: string }>>({});
   const [pledgeInput, setPledgeInput] = useState<Record<string, string>>({});
   const [redeemForm, setRedeemForm] = useState<{
     youthId: string;
@@ -115,21 +115,33 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
     }
   }
 
-  async function handleAddItem(youthId: string, current: PledgedItem[], name: string, quantity: number) {
-    await saveItems(youthId, [...current, { id: newItemId(), name, quantity, received: 0 }]);
+  async function handleAddItem(youthId: string, current: PledgedItem[], name: string, quantity: number, unit?: string) {
+    await saveItems(youthId, [...current, { id: newItemId(), name, quantity, received: 0, ...(unit ? { unit } : {}) }]);
   }
 
   async function handleSaveItem(youthId: string, current: PledgedItem[], item: PledgedItem) {
     const draft = itemDraft[item.id] ?? {};
+    const name = (draft.name ?? item.name).trim();
+    const unit = (draft.unit ?? item.unit ?? "").trim();
     const quantity = draft.quantity !== undefined ? Number(draft.quantity) : item.quantity;
     const received = draft.received !== undefined ? Number(draft.received) : item.received;
-    if (!Number.isInteger(quantity) || quantity < 1) return setError("The pledged number must be a whole number, 1 or more.");
-    if (!Number.isInteger(received) || received < 0) return setError("The received number must be a whole number, 0 or more.");
+    if (!name) return setError("The item needs a name.");
+    // Whole numbers or halves: 0.5, 1, 1.5, 2 …
+    if (!(quantity > 0) || !Number.isInteger(quantity * 2)) return setError("The pledged number must be a whole number or a half (0.5, 1, 1.5…).");
+    if (!(received >= 0) || !Number.isInteger(received * 2)) return setError("The received number must be a whole number or a half, 0 or more.");
+    setError(null);
     setItemDraft((prev) => {
       const { [item.id]: _removed, ...rest } = prev;
       return rest;
     });
-    await saveItems(youthId, current.map((i) => (i.id === item.id ? { ...i, quantity, received } : i)));
+    await saveItems(
+      youthId,
+      current.map((i) => {
+        if (i.id !== item.id) return i;
+        const { unit: _oldUnit, ...rest } = i;
+        return { ...rest, name, quantity, received, ...(unit ? { unit } : {}) };
+      })
+    );
   }
 
   async function handleMarkAllReceived(youthId: string, current: PledgedItem[], item: PledgedItem) {
@@ -269,22 +281,31 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
               {itemsList.map((item) => {
                 const draft = itemDraft[item.id] ?? {};
                 const dirty =
+                  (draft.name !== undefined && draft.name !== item.name) ||
+                  (draft.unit !== undefined && draft.unit !== (item.unit ?? "")) ||
                   (draft.quantity !== undefined && draft.quantity !== String(item.quantity)) ||
                   (draft.received !== undefined && draft.received !== String(item.received));
+                const setDraft = (field: "name" | "unit" | "quantity" | "received", value: string) =>
+                  setItemDraft((prev) => ({ ...prev, [item.id]: { ...prev[item.id], [field]: value } }));
                 return (
                   <li key={item.id} className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 py-2.5 first:pt-0">
-                    <p className="min-w-[8rem] font-medium">{item.name}</p>
+                    <label className="min-w-[8rem] flex-1 text-xs text-muted">
+                      Item
+                      <input
+                        value={draft.name ?? item.name}
+                        onChange={(e) => setDraft("name", e.target.value)}
+                        className="input mt-0.5 py-1 font-medium text-ink"
+                      />
+                    </label>
                     <div className="flex flex-wrap items-end gap-2">
                       <label className="text-xs text-muted">
                         Pledged
                         <input
                           type="number"
-                          min={1}
-                          step={1}
+                          min={0.5}
+                          step={0.5}
                           value={draft.quantity ?? String(item.quantity)}
-                          onChange={(e) =>
-                            setItemDraft((prev) => ({ ...prev, [item.id]: { ...prev[item.id], quantity: e.target.value } }))
-                          }
+                          onChange={(e) => setDraft("quantity", e.target.value)}
                           className="input mt-0.5 w-20 py-1"
                         />
                       </label>
@@ -293,12 +314,19 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
                         <input
                           type="number"
                           min={0}
-                          step={1}
+                          step={0.5}
                           value={draft.received ?? String(item.received)}
-                          onChange={(e) =>
-                            setItemDraft((prev) => ({ ...prev, [item.id]: { ...prev[item.id], received: e.target.value } }))
-                          }
+                          onChange={(e) => setDraft("received", e.target.value)}
                           className="input mt-0.5 w-20 py-1"
+                        />
+                      </label>
+                      <label className="text-xs text-muted">
+                        Unit
+                        <input
+                          value={draft.unit ?? item.unit ?? ""}
+                          onChange={(e) => setDraft("unit", e.target.value)}
+                          placeholder="e.g. bags"
+                          className="input mt-0.5 w-28 py-1"
                         />
                       </label>
                       {dirty && (
@@ -334,8 +362,9 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
           )}
 
           <ItemEntry
+            withUnit
             disabled={saving}
-            onAdd={(name, quantity) => handleAddItem(itemsPledge.youthId, itemsList, name, quantity)}
+            onAdd={(name, quantity, unit) => handleAddItem(itemsPledge.youthId, itemsList, name, quantity, unit)}
           />
           <button
             onClick={() => {
@@ -463,9 +492,12 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
                                 <span
                                   className={`num font-medium ${item.received >= item.quantity ? "text-rccg-green-700" : ""}`}
                                 >
-                                  {item.received}/{item.quantity}
+                                  {formatQuantity(item.received)}/{formatQuantity(item.quantity)}
                                 </span>{" "}
-                                <span className="text-muted">{item.name}</span>
+                                <span className="text-muted">
+                                  {item.name}
+                                  {item.unit ? ` (${item.unit})` : ""}
+                                </span>
                               </li>
                             ))}
                           </ul>
@@ -577,7 +609,8 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
                       key={i}
                       className="flex items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-3 pr-1.5 text-sm"
                     >
-                      <span className="num font-medium">{item.quantity}</span> {item.name}
+                      <span className="num font-medium">{formatQuantity(item.quantity)}</span>
+                      {item.unit ? ` ${item.unit}` : ""} {item.name}
                       <button
                         onClick={() => setAddItems((prev) => prev.filter((_, j) => j !== i))}
                         aria-label={`Remove ${item.name}`}
@@ -590,8 +623,9 @@ export default function PledgeTable({ contributionId, pledges, youths, canEdit, 
                 </ul>
               )}
               <ItemEntry
+                withUnit
                 buttonLabel="Add to pledge"
-                onAdd={(name, quantity) => setAddItems((prev) => [...prev, { name, quantity }])}
+                onAdd={(name, quantity, unit) => setAddItems((prev) => [...prev, { name, quantity, unit }])}
               />
               <p className="hint">A pledge can be money, items, or both.</p>
             </div>
