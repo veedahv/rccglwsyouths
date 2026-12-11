@@ -84,6 +84,7 @@ function GamesInner() {
         createdBy: user.uid,
         createdByName: exco?.name ?? user.email ?? "Unknown",
         timerSeconds: draft.timerSeconds,
+        passSeconds: draft.passSeconds,
         showHints: draft.showHints,
         playMode: draft.playMode,
         firstTurn: draft.firstTurn,

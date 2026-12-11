@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   getEvent,
@@ -37,11 +37,13 @@ import BudgetLines from "@/components/BudgetLines";
 import EventExpenses, { ExpensePrefill } from "@/components/EventExpenses";
 import NeededItemsCard from "@/components/NeededItemsCard";
 import EventContributionPanel from "@/components/EventContributionPanel";
+import EventKaraokePanel from "@/components/EventKaraokePanel";
 import EventGamesPanel from "@/components/EventGamesPanel";
 import EventScreenCard from "@/components/EventScreenCard";
 import AttendanceChecklist from "@/components/AttendanceChecklist";
 import AgendaEditor, { remapNowIndex, type AgendaChange } from "@/components/AgendaEditor";
 import { screenOf } from "@/lib/eventScreen";
+import { screenDocFor, syncEventScreen } from "@/lib/eventScreenSync";
 import TaskAssignment from "@/components/TaskAssignment";
 import EditableSection from "@/components/EditableSection";
 import StartEventContribution from "@/components/StartEventContribution";
@@ -90,6 +92,19 @@ function EventDetailInner({ id }: { id: string }) {
   // Planning the event covers the budget and the items list; money going
   // out can also be recorded by whoever handles the finances.
   const canRecordSpending = canEditEvent || hasPermission("canEditFinance");
+
+  // Keeps the public big screen up to date with what it shows (agenda, look, what is picked).
+  // Only people who can edit the event write it, and only when something it shows has changed.
+  const screenCopy = event ? JSON.stringify([screenDocFor(event, excos), event.gamesEventId ?? "", event.karaokeSessionId ?? ""]) : "";
+  const sentScreenCopy = useRef("");
+  useEffect(() => {
+    if (!event || !canEditEvent || !screenCopy || sentScreenCopy.current === screenCopy) return;
+    sentScreenCopy.current = screenCopy;
+    syncEventScreen(event, excos).catch(() => {
+      sentScreenCopy.current = ""; // try again on the next change
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screenCopy, canEditEvent, event?.gamesEventId, event?.karaokeSessionId]);
 
   async function loadContribution(contributionId: string) {
     const [contributionData, pledges, externalSupport] = await Promise.all([
@@ -405,11 +420,23 @@ function EventDetailInner({ id }: { id: string }) {
               createdByName={exco?.name ?? user?.email ?? "Unknown"}
               onChange={(gamesEventId) => setEvent((current) => (current ? { ...current, gamesEventId } : current))}
             />
+            <EventKaraokePanel
+              event={event}
+              canEdit={canEditEvent}
+              createdBy={user?.uid ?? ""}
+              createdByName={exco?.name ?? user?.email ?? "Unknown"}
+              onChange={(karaokeSessionId) => setEvent((current) => (current ? { ...current, karaokeSessionId } : current))}
+            />
           </div>
 
           {/* Planning: the side column */}
           <div className="space-y-6 xl:col-span-2">
-            <EventScreenCard event={event} excos={excos} canEdit={canEditEvent} onChange={handleScreenChange} />
+            <EventScreenCard
+              event={event}
+              excos={excos}
+              canEdit={canEditEvent}
+              onChange={handleScreenChange}
+            />
 
             <Card
               title="Agenda"

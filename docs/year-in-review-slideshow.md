@@ -55,7 +55,7 @@ The end-of-year slideshow on the **Yearly planner** page. This note is for whoev
 | Playing together | lavender | Finished game days, games played, outdoor games, most played, wins per team; plus game days typed in by hand |
 | Generous hearts | blush | Contribution drives that started or ended that year (totals only, never names) |
 | The money story | mint | The yearly financial report: opening balance, money in, money out, balance |
-| Looking ahead (1 or 2 slides) | cream | Next year's approved programmes (or the suggestions, labelled as ideas) |
+| Looking ahead (1 or 2 slides) | cream | Next year's approved programmes only; with none approved, a "great things are coming" teaser |
 | Memories (2 slides) | blush, lavender | Pictures added on the card (kept in the tab only), or the list in `yearReviewPhotos.ts`: 6 portraits, 8 landscapes and 2 squares |
 | Thank you | night | The year |
 

@@ -3,12 +3,13 @@ import type { EventScreen, ScreenIconSet, ScreenPalette } from "@/types";
 /** What an event's screen looks like until someone changes it. */
 export const DEFAULT_SCREEN: EventScreen = { view: "cover", palette: "navy", icons: ["celebration"] };
 
-export function screenOf(event: { screen?: EventScreen; gamesEventId?: string }): EventScreen {
+export function screenOf(event: { screen?: EventScreen; gamesEventId?: string; karaokeSessionId?: string }): EventScreen {
   const s = event.screen;
   // "Games" only counts while a games event is linked: unlink it and the screen goes back to the cover.
   const games = s?.view === "games" && !!event.gamesEventId;
+  const karaoke = s?.view === "karaoke" && !!event.karaokeSessionId;
   return {
-    view: games ? "games" : s?.view === "agenda" || s?.view === "item" ? s.view : "cover",
+    view: games ? "games" : karaoke ? "karaoke" : s?.view === "agenda" || s?.view === "item" ? s.view : "cover",
     palette: s?.palette && s.palette in PALETTES ? s.palette : DEFAULT_SCREEN.palette,
     icons: s?.icons ?? DEFAULT_SCREEN.icons,
     ...(s?.tagline ? { tagline: s.tagline } : {}),

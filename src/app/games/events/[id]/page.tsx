@@ -25,6 +25,7 @@ import RequireAuth from "@/components/RequireAuth";
 import ObsCard from "@/components/ObsCard";
 import GameAttendance, { type AttendancePatch } from "@/components/GameAttendance";
 import HostPicker from "@/components/HostPicker";
+import PlannedGamesEditor from "@/components/PlannedGamesEditor";
 import ExternalGames from "@/components/ExternalGames";
 import FitnessSessions from "@/components/FitnessSessions";
 import GameSetupForm, { type GameDraft } from "@/components/GameSetupForm";
@@ -54,6 +55,7 @@ function EventInner() {
   const [youths, setYouths] = useState<Youth[]>([]);
   const [questions, setQuestions] = useState<GameQuestion[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingPlan, setEditingPlan] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [overlayProblem, setOverlayProblem] = useState(false);
@@ -192,6 +194,7 @@ function EventInner() {
         createdBy: user.uid,
         createdByName: exco?.name ?? user.email ?? "Unknown",
         timerSeconds: draft.timerSeconds,
+        passSeconds: draft.passSeconds,
         showHints: draft.showHints,
         playMode: draft.playMode,
         firstTurn: draft.firstTurn,
@@ -398,12 +401,38 @@ function EventInner() {
           }
           action={
             canRun && (
-              <button onClick={() => setShowForm((v) => !v)} className={showForm ? "btn-secondary" : "btn-primary"}>
-                {showForm ? "Cancel" : "Add a game"}
-              </button>
+              <div className="flex gap-2">
+                <button onClick={() => setEditingPlan((v) => !v)} className="btn-secondary">
+                  {event.plannedGames.length > 0 ? "Edit the list" : "List the games"}
+                </button>
+                <button onClick={() => setShowForm((v) => !v)} className={showForm ? "btn-secondary" : "btn-primary"}>
+                  {showForm ? "Cancel" : "Add a game"}
+                </button>
+              </div>
             )
           }
         >
+          {editingPlan && canRun && (
+            <PlannedGamesEditor
+              planned={event.plannedGames}
+              saving={busy}
+              onCancel={() => setEditingPlan(false)}
+              onSave={async (plannedGames) => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await updateEvent(event.id, { plannedGames });
+                  // Refresh the cover on the public screen too (a failure there never blocks the host).
+                  await writeEventOverlay({ ...event, plannedGames }, sessions);
+                  setEditingPlan(false);
+                } catch {
+                  setError("Couldn't save the games list. Check your connection and try again.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          )}
           {showForm && canRun && (
             <div className="mb-5 rounded-xl border border-line bg-mist p-4">
               <GameSetupForm

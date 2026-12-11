@@ -27,6 +27,8 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
   const now = screen.nowIndex ?? -1;
   const gamesOn = screen.view === "games";
   const gamesId = event.gamesEventId;
+  const karaokeId = event.karaokeSessionId;
+  const karaokeOn = screen.view === "karaoke";
 
   // The linked games event, only to say what its screen is showing. It is controlled from the games pages.
   const [gamesEvent, setGamesEvent] = useState<GameEvent | null>(null);
@@ -47,7 +49,7 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
   return (
     <Card
       title="Big screen"
-      description="The cover, the agenda, each item and, when games are linked, the games, for the projector or TV. Open it in a second window and it follows what you pick here."
+      description="The cover, the agenda, each item and, when linked, the games and the karaoke, for the projector or TV. Open it on any screen, with no sign-in, and it follows what you pick here."
       action={
         <Link href={`/events/${event.id}/present`} target="_blank" className="btn-secondary btn-sm">
           Open screen
@@ -55,7 +57,15 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
       }
     >
       <div className="overflow-hidden rounded-xl border border-line shadow-sm">
-        {gamesOn && gamesId ? (
+        {karaokeOn && karaokeId ? (
+          <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-mist p-4 text-center">
+            <p className="text-lg font-semibold text-ink">Karaoke</p>
+            <p className="text-sm text-muted">The screen is showing the karaoke. The songs and play controls are on the karaoke page.</p>
+            <Link href={`/games/karaoke/${karaokeId}`} className="btn-secondary btn-sm">
+              Run the karaoke
+            </Link>
+          </div>
+        ) : gamesOn && gamesId ? (
           <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-mist p-4 text-center">
             <p className="text-lg font-semibold text-ink">{gamesEvent?.title ?? "Games"}</p>
             <p className="text-sm text-muted">
@@ -83,19 +93,19 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {(gamesId ? (["cover", "agenda", "item", "games"] as const) : (["cover", "agenda", "item"] as const)).map((v) => (
+        {(["cover", "agenda", "item", ...(gamesId ? (["games"] as const) : []), ...(karaokeId ? (["karaoke"] as const) : [])] as const).map((v) => (
           <button
             key={v}
             disabled={!canEdit}
             onClick={() => set({ view: v })}
             className={screen.view === v ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
           >
-            {v === "cover" ? "Cover" : v === "agenda" ? "Agenda" : v === "item" ? "Item" : "Games"}
+            {v === "cover" ? "Cover" : v === "agenda" ? "Agenda" : v === "item" ? "Item" : v === "games" ? "Games" : "Karaoke"}
           </button>
         ))}
       </div>
 
-      {screen.view !== "cover" && !gamesOn && canEdit && agenda.length > 0 && (
+      {screen.view !== "cover" && !gamesOn && !karaokeOn && canEdit && agenda.length > 0 && (
         <div className="mt-3 rounded-lg bg-mist p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium uppercase tracking-wide text-muted">
@@ -132,7 +142,7 @@ export default function EventScreenCard({ event, excos, canEdit, onChange }: Pro
           </ol>
         </div>
       )}
-      {screen.view !== "cover" && !gamesOn && agenda.length === 0 && <p className="mt-3 text-xs text-muted">Add agenda items on this page and they will show here.</p>}
+      {screen.view !== "cover" && !gamesOn && !karaokeOn && agenda.length === 0 && <p className="mt-3 text-xs text-muted">Add agenda items on this page and they will show here.</p>}
 
       {canEdit && (
         <div className="mt-5 space-y-4 border-t border-line pt-4">

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
-  { href: "/games", label: "Games", match: (p: string) => p === "/games" || (p.startsWith("/games/") && !p.startsWith("/games/teasers") && !p.startsWith("/games/questions") && !p.startsWith("/games/play")) },
+  { href: "/games", label: "Games", match: (p: string) => p === "/games" || (p.startsWith("/games/") && !p.startsWith("/games/teasers") && !p.startsWith("/games/questions") && !p.startsWith("/games/karaoke") && !p.startsWith("/games/play")) },
   { href: "/games/teasers", label: "Teasers", match: (p: string) => p.startsWith("/games/teasers") || p.startsWith("/games/play") },
+  { href: "/games/karaoke", label: "Karaoke", match: (p: string) => p.startsWith("/games/karaoke") },
   { href: "/games/questions", label: "Question bank", match: (p: string) => p.startsWith("/games/questions") },
 ];
 

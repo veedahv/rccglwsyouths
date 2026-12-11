@@ -17,6 +17,7 @@ export interface GameDraft {
   categories: string[];
   roundCount: number;
   timerSeconds: number; // 0 means no timer
+  passSeconds: number; // turn by turn: time for the side a missed question is passed to (0: same as timerSeconds)
   showHints: boolean;
   playMode: PlayMode; // Who Am I? and the quiz board are always "turns"
   firstTurn: number; // index into `sides` of the side that goes first (used when playMode is "turns")
@@ -57,6 +58,7 @@ const GAMES: { value: GameKind; description: string }[] = [
   { value: "emoji", description: "A few emojis are shown. Guess the Bible story, character or miracle." },
   { value: "bookGuess", description: "Emojis show one scene from a book of the Bible. Which book is it? Easy, medium and hard." },
   { value: "songGuess", description: "A song or a tune is played. Who can name it? Hymns, worship songs, instrumentals." },
+  { value: "charades", description: "One person acts out a Bible character or story, with no words, and their side guesses. Fun ones like King Nebuchadnezzar." },
   { value: "lyricsFill", description: "A line from a song is shown with words missing. Who can complete the lyrics?" },
   { value: "relay", description: "In person. Teams race to find a called verse in the Bible. The first team to find it wins the points." },
   { value: "spouseQuiz", description: "A Bible person is named. Who was their husband or wife? Some had more than one." },
@@ -93,6 +95,7 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
   const [categories, setCategories] = useState<string[]>([]);
   const [roundCount, setRoundCount] = useState(10);
   const [timerSeconds, setTimerSeconds] = useState(30);
+  const [passSeconds, setPassSeconds] = useState(15);
   const [showHints, setShowHints] = useState(true);
   const [mode, setMode] = useState<GameMode>("gender");
   const [players, setPlayers] = useState<GamePlayer[]>([]);
@@ -263,6 +266,9 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
     if (!Number.isFinite(timerSeconds) || timerSeconds < 0 || timerSeconds > 3600) {
       return setError("Set the timer between 0 and 3600 seconds, or 0 for no timer.");
     }
+    if (!Number.isFinite(passSeconds) || passSeconds < 0 || passSeconds > 3600) {
+      return setError("Set the time for a passed question between 0 and 3600 seconds, or 0 to use the same time.");
+    }
     if (!reused && mode === "duel" && players.length !== 2) return setError("A 1 vs 1 needs exactly two players.");
     if (!reused && (mode === "selected" || mode === "random") && players.length < 2) {
       return setError(mode === "random" ? "Draw at least two players first." : "Pick at least two players.");
@@ -288,6 +294,7 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
       categories,
       roundCount: game === "board" ? 0 : Math.min(roundCount, Math.max(questionCount, 1)),
       timerSeconds: game === "spouses" ? 0 : Math.round(timerSeconds), // a memory game has no countdown
+      passSeconds: playMode === "turns" && game !== "spouses" && timerSeconds > 0 ? Math.round(passSeconds) : 0,
       showHints: gameHasHints(game) ? showHints : true,
       playMode,
       firstTurn: first,
@@ -374,9 +381,9 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
               )}
               {game !== "spouses" && (
               <Field
-                label={game === "board" ? "Seconds per clue" : game === "relay" ? "Seconds to find it" : game === "songGuess" ? "Seconds to guess" : "Seconds per round"}
+                label={game === "board" ? "Seconds per clue" : game === "relay" ? "Seconds to find it" : game === "songGuess" ? "Seconds to guess" : game === "charades" ? "Seconds to act" : "Seconds per round"}
                 className="w-40"
-                hint={game === "songGuess" ? "0 means no timer. The clock starts when you start the song." : "0 means no timer."}
+                hint={game === "songGuess" ? "0 means no timer. The clock starts when you start the song." : game === "charades" ? "0 means no timer. The clock starts when you press Start timer, once the person acting has seen it." : "0 means no timer."}
               >
                 <input
                   type="number"
@@ -387,6 +394,22 @@ export default function GameSetupForm({ youths, questions, saving, onSubmit, def
                   className="input"
                 />
               </Field>
+              )}
+              {playMode === "turns" && game !== "spouses" && timerSeconds > 0 && (
+                <Field
+                  label="Seconds when passed on"
+                  className="w-40"
+                  hint="The time the next side gets to answer for half points. 0 means the same time as above."
+                >
+                  <input
+                    type="number"
+                    min={0}
+                    max={3600}
+                    value={passSeconds}
+                    onChange={(e) => setPassSeconds(Number(e.target.value))}
+                    className="input"
+                  />
+                </Field>
               )}
               {gameHasHints(game) && (
                 <label className="flex cursor-pointer items-center gap-2 pt-5 text-sm">

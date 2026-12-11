@@ -32,7 +32,7 @@ interface FormState {
   isTrue: boolean;
   reference: string;
   audioUrl: string; // songGuess and lyricsFill: link to the clip
-  cue: string; // songGuess and lyricsFill: a note only the host sees
+  cue: string; // songGuess, lyricsFill and charades: a note only the host sees
 }
 
 const EMPTY: FormState = {
@@ -169,6 +169,7 @@ function QuestionsInner() {
       if (!form.answer.trim()) return setError(game === "bookGuess" ? "Enter the book." : "Enter the answer.");
     }
     if (game === "songGuess" && !form.answer.trim()) return setError("Enter the title of the song.");
+    if (game === "charades" && !form.answer.trim()) return setError("Enter who or what is to be acted out.");
     if (game === "lyricsFill") {
       if (!form.statement.trim()) return setError("Enter the opening line of the song.");
       if (!form.answer.trim()) return setError("Enter the lyric that comes next.");
@@ -218,6 +219,9 @@ function QuestionsInner() {
     } else if (game === "songGuess") {
       data = { game, category, answer: form.answer.trim(), reference: note || undefined, hint: hint || undefined, audioUrl: audioUrl || undefined, cue: cue || undefined };
       clearing = { reference: note, hint, audioUrl, cue };
+    } else if (game === "charades") {
+      data = { game, category, answer: form.answer.trim(), cue: cue || undefined, reference: note || undefined };
+      clearing = { cue, reference: note };
     } else if (game === "lyricsFill") {
       data = { game, category, statement: form.statement.trim(), answer: form.answer.trim(), reference: note || undefined, audioUrl: audioUrl || undefined, cue: cue || undefined };
       clearing = { reference: note, audioUrl, cue };
@@ -577,6 +581,27 @@ function QuestionsInner() {
               </>
             )}
 
+            {game === "charades" && (
+              <>
+                <Field label="Who or what to act out" hint="The answer. Pick ones that are fun to act, like King Nebuchadnezzar eating grass. Use the category for the kind: Bible characters, Bible stories, Animals…">
+                  <input value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} className="input" />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Acting tip (optional)" hint="Only you and the person acting see this. A few moves to get them started.">
+                    <input
+                      value={form.cue}
+                      onChange={(e) => setForm({ ...form, cue: e.target.value })}
+                      placeholder="Crawl on all fours and chew grass"
+                      className="input"
+                    />
+                  </Field>
+                  <Field label="Scripture (optional)" hint="Shown when the answer is revealed.">
+                    <input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Daniel 4" className="input" />
+                  </Field>
+                </div>
+              </>
+            )}
+
             {game === "lyricsFill" && (
               <>
                 <Field label="Opening line" hint="How the song starts: the line or two shown on the screen. Keep it short so it fits.">
@@ -812,6 +837,12 @@ function QuestionsInner() {
                       Format: <code>title | artist | hint | audio link</code>. Only the title is needed.
                     </>
                   )}
+                  {game === "charades" && (
+                    <>
+                      Format: <code>who or what | acting tip | scripture</code>. Only the first part is needed. Use the kind (Bible
+                      characters, Bible stories…) as the category.
+                    </>
+                  )}
                   {game === "lyricsFill" && (
                     <>
                       Format: <code>opening line | the lyric that comes next | song and artist | audio link</code> (the last two are
@@ -835,6 +866,8 @@ function QuestionsInner() {
                       ? "Moses | Led Israel out of Egypt\nEsther | Became queen and saved her people"
                       : game === "songGuess"
                         ? "Amazing Grace | John Newton | Written by a former slave ship captain\nWay Maker | Sinach"
+                      : game === "charades"
+                        ? "King Nebuchadnezzar | Crawl on all fours and chew grass | Daniel 4\nZacchaeus | Climb a tree and wave | Luke 19"
                       : game === "lyricsFill"
                         ? "The opening line of the song | The lyric that comes next | Song title, Artist"
                       : game === "relay"
@@ -974,6 +1007,13 @@ function QuestionsInner() {
                         {q.cue && <span>· {q.cue}</span>}
                       </p>
                     )}
+                  </>
+                )}
+                {q.game === "charades" && (
+                  <>
+                    <p className="font-semibold text-rccg-purple-800">{q.answer}</p>
+                    {q.reference && <p className="text-sm text-muted">{q.reference}</p>}
+                    {q.cue && <p className="mt-0.5 text-xs text-muted">Tip: {q.cue}</p>}
                   </>
                 )}
                 {q.game === "lyricsFill" && (

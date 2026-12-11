@@ -137,6 +137,11 @@ export async function linkEventGames(id: string, gamesEventId: string): Promise<
   await updateDoc(doc(db, "events", id), { gamesEventId });
 }
 
+/** Adds a karaoke session to this event, or removes it when `karaokeSessionId` is empty. */
+export async function linkEventKaraoke(id: string, karaokeSessionId: string): Promise<void> {
+  await updateDoc(doc(db, "events", id), { karaokeSessionId });
+}
+
 /** One event, kept live. The big-screen page listens with this so it follows whatever the exco picks. */
 export function subscribeChurchEvent(
   id: string,

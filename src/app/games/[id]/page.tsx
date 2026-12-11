@@ -16,8 +16,9 @@ import HowToPlay from "@/components/HowToPlay";
 import CoupleGrid from "@/components/CoupleGrid";
 import AudiencePicker from "@/components/AudiencePicker";
 import HostMusic from "@/components/HostMusic";
+import HostActing from "@/components/HostActing";
 import { Page, PageHeader, Card, Badge, Loading, Notice, EmptyState } from "@/components/ui";
-import { GAME_LABEL, MODE_LABEL, gameHasHints, gameHasMusic, hasStarted } from "@/types/games";
+import { GAME_LABEL, MODE_LABEL, gameHasActing, gameHasHints, gameHasMusic, hasStarted } from "@/types/games";
 import type { GameEvent, GamePlayer, GameSession, GameSide } from "@/types/games";
 import type { ExcoMember } from "@/types";
 
@@ -215,13 +216,19 @@ function RunInner() {
     run({ rounds, revealed: true, ...pauseIfRunning() });
   }
 
-  /** They missed: hand the question to the next side for half points, with a fresh countdown. */
+  /**
+   * They missed: hand the question to the next side for half points, with a fresh countdown. That side
+   * gets the "passed on" time if one was set, otherwise the round's time. The clock starts at once, even
+   * in games where the first side's clock waits for the host: the next side has nothing to wait for.
+   */
   function turnPass() {
     if (!session) return;
+    const seconds = (session.passSeconds ?? 0) > 0 ? session.passSeconds! : session.timerSeconds ?? 0;
+    const holdClock = round && timerWaitsForHost(session.game, round) && session.game !== "charades";
     run({
       turnIndex: ((session.turnIndex ?? 0) + 1) % sideCount,
       passes: (session.passes ?? 0) + 1,
-      ...timerFields(timer.enabled && !(round && timerWaitsForHost(session.game, round)) ? "running" : "idle", timer.total),
+      ...timerFields(seconds > 0 && !holdClock ? "running" : "idle", seconds),
     });
   }
 
@@ -552,7 +559,10 @@ function RunInner() {
                 {gameHasMusic(session.game) && (
                   <HostMusic key={session.currentRound} round={round} onPlay={timer.enabled && timer.state === "idle" ? startTimer : undefined} />
                 )}
-                {!session.revealed && !isRelay && (
+                {gameHasActing(session.game) && !session.revealed && (
+                  <HostActing key={session.currentRound} round={round} onStartTimer={timer.enabled && timer.state === "idle" ? startTimer : undefined} />
+                )}
+                {!session.revealed && !isRelay && !gameHasActing(session.game) && (
                   <p className="text-center text-sm text-muted">
                     Answer (only you see this until you reveal it):{" "}
                     <span className="font-semibold text-ink">

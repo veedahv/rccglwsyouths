@@ -26,6 +26,7 @@ import {
   SPOUSE_QUIZ_STARTER,
   RELAY_STARTER,
   SONG_GUESS_STARTER,
+  CHARADES_STARTER,
 } from "./gameStarterBank";
 import { BLANK, gameAlwaysTurns, hasStarted } from "@/types/games";
 import type {
@@ -160,7 +161,7 @@ export async function deleteQuestions(ids: string[]): Promise<void> {
 
 function questionKey(q: Pick<GameQuestion, "game" | "category" | "answer" | "statement" | "emojis" | "value">): string {
   const body =
-    q.game === "scramble" || q.game === "whoAmI" || q.game === "songGuess"
+    q.game === "scramble" || q.game === "whoAmI" || q.game === "songGuess" || q.game === "charades"
       ? q.answer ?? ""
       : q.game === "relay"
         ? q.statement ?? ""
@@ -234,6 +235,12 @@ export async function seedStarterQuestions(existing: GameQuestion[]): Promise<nu
   for (const [category, entries] of Object.entries(SONG_GUESS_STARTER)) {
     for (const [answer, reference, hint] of entries) {
       const q = { game: "songGuess" as const, category, answer, reference, hint: hint || undefined, createdAt: now };
+      if (!have.has(questionKey(q))) toAdd.push(q);
+    }
+  }
+  for (const [category, entries] of Object.entries(CHARADES_STARTER)) {
+    for (const [answer, cue, reference] of entries) {
+      const q = { game: "charades" as const, category, answer, cue, reference, createdAt: now };
       if (!have.has(questionKey(q))) toAdd.push(q);
     }
   }
@@ -356,6 +363,12 @@ export function parseBulk(
         hint: parts[2] || undefined,
         audioUrl: parts[3] || undefined,
       });
+    } else if (game === "charades") {
+      if (!parts[0]) {
+        skipped++;
+        continue;
+      }
+      questions.push({ game, category, answer: parts[0], cue: parts[1] || undefined, reference: parts[2] || undefined });
     } else if (game === "lyricsFill") {
       if (!parts[0] || !parts[1]) {
         skipped++;
@@ -502,6 +515,17 @@ export function questionToRound(q: GameQuestion): GameRound {
         category: q.category,
         awards: {},
       };
+    case "charades":
+      return {
+        questionId: q.id,
+        // The screen only says someone is acting. Who or what it is stays with the host until the reveal.
+        prompt: "Act it out",
+        answer: (q.answer ?? "").trim(),
+        reference: q.reference,
+        cue: q.cue,
+        category: q.category,
+        awards: {},
+      };
     case "lyricsFill":
       return {
         questionId: q.id,
@@ -635,6 +659,7 @@ export async function createSession(data: {
   createdBy: string;
   createdByName: string;
   timerSeconds: number; // 0 means no timer
+  passSeconds?: number; // turn by turn: time for a side that is passed the question (0 or missing: same as timerSeconds)
   showHints: boolean;
   board?: { categories: string[]; values: number[] }; // quiz board only
   eventId?: string; // a game inside a games event has no overlay of its own
@@ -835,10 +860,11 @@ export function whoAmIPoints(session: Pick<GameSession, "cluesShown">, round: Pi
 /**
  * A song game's countdown waits for the host: the song has to play first, so the clock starts when the
  * host presses Start timer (or plays the clip on the run screen). The same goes for a lyrics round that
- * has a clip or a host note. Every other round starts its countdown as soon as it opens.
+ * has a clip or a host note, and for charades, where the clock starts once the person acting has seen
+ * what to act. Every other round starts its countdown as soon as it opens.
  */
 export function timerWaitsForHost(game: GameKind, round?: Pick<GameRound, "audioUrl" | "cue">): boolean {
-  return game === "songGuess" || (game === "lyricsFill" && !!(round?.audioUrl || round?.cue));
+  return game === "songGuess" || game === "charades" || (game === "lyricsFill" && !!(round?.audioUrl || round?.cue));
 }
 
 /**

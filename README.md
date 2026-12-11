@@ -506,3 +506,60 @@ The rule is `raceOutcome` in `lib/externalGames.ts`, used by the game's summary 
 ## Games on the event's big screen
 
 On a church event's **Big screen** card, a **Games** button appears next to Cover / Agenda / Item whenever a games event is linked to that event. Pick it and the event's screen (`/events/[id]/present`) shows the games event live: its cover, the game being played, the standings, and the final result. What is on screen is still controlled from the games pages (`/games/events/[id]` and `/games/[id]`); the event page only chooses to show it. Unlink the games event and the screen falls back to the cover. The display is one shared component, `GamesEventScreen`, also used by the games event's own screen.
+
+## The event's big screen is public
+
+`/events/[id]/present` needs no sign-in, so it opens on any computer, TV or projector. It shows the cover, agenda and items in the event's colours, and when **Games** is picked it follows the linked games event. The page reads a small copy of the event kept in `gameOverlays/{eventId}` (title, date, venue, theme, agenda and look only; never budget, tasks or notes). The event page keeps that copy up to date whenever someone who can edit the event has it open and changes something the screen shows. If the screen says "isn't ready", open the event once from the app. No Firestore rule changes are needed.
+
+## Charades
+
+A new game, **Charades**, in the question bank, the game setup and the games event planner. Each round is one thing to act out: `answer` (e.g. King Nebuchadnezzar), a category (Bible characters, Bible stories, Animals and creatures…), an optional **acting tip** and a scripture. On the big screen and overlay it only says "Act it out!" with the category and the timer, and the answer appears when the host reveals it. The host's run screen shows the answer and tip in a "show this to the person acting" panel, with a button that starts the clock once they have seen it. Play is turn by turn: the side that is up acts and guesses, and a miss can be passed to the next side for half points (or to no one). It also works with Whole audience. Use **Load starter questions** on the questions page to add 42 fun starters; bulk add format is `who or what | acting tip | scripture`.
+
+## A separate timer for the side a question is passed to
+
+In turn-by-turn games, when a side misses and the question is passed on for half points, the next side now gets its own countdown. Set it when starting the game: **Seconds when passed on** appears next to the round timer (it shows only for turn-by-turn games with a timer). 0 means the same time as the round. The passed-on clock starts as soon as you press "Missed · pass to…" (also in Charades and the song games, where the first clock waits for you), and the big screen and overlay follow it. Games already running keep the round time for passes.
+
+## Yearly planner: fuller ideas
+
+Based on how the exco meeting minutes were laid out, each programme on the planner now has:
+
+- **Suggested by**: its own field, pre-filled with whoever is typing but editable, so one person can enter everyone's ideas. The card also shows "added by" when it differs.
+- **Kind**: Major programme, Side activity or Fellowship idea, with a new **By kind** view.
+- **Theme**, **who it is for**, **who is taking it forward**, and **times a year** (a prayer conference three times a year costs its budget three times; the budget is now "each time").
+- **Outline**: numbered parts, such as each speaker and what they cover.
+- **Things to settle**: concerns, who to invite, what it needs.
+- The summary row now shows the **whole plan** budget (everything not declined) next to the approved budget.
+- Creating an event from a programme carries the theme, audience, lead, outline, notes and suggester into the event's planning notes.
+
+Older ideas keep working: they show their original adder as the suggester and count as once a year. No Firestore rule changes.
+
+## Planner: names list, "To be handled by", bulk add and download
+
+- **Names from the excos:** "Suggested by" and the new **To be handled by** suggest active excos as you type (Sis/Bro names, with their title or unit). Several names go in separated by commas, and anyone not on the list can still be typed.
+- **To be handled by:** who will run a programme if it goes ahead, separate from who suggested it (e.g. suggested by Bro Favour, handled by Sis Bunmi). It shows on the card and is carried into the event's planning notes.
+- **Bulk add:** paste one programme per line: `title | kind | month | times a year | suggested by | to be handled by | budget each time | idea | outline | things to settle`. Only the title is needed. A preview shows what will be added and which lines need fixing. `planner-2027-from-minutes.txt` has the plans from the last exco minutes in this format.
+- **Share the plan** (replaces the old plain download), in two kinds:
+  - **Proposal for the Pastors**: a PDF addressed to the Senior Pastor and the Youth Pastor, with the year at a glance (when, who will handle it, budget for the year and a rough total), then each programme in detail with an approved / not approved box and a comment line, and signature lines for both pastors at the end. A spreadsheet (CSV) is still offered as an extra.
+  - **Update for the exco group**: a short message in the bold/italic WhatsApp understands, showing where the plan stands (how many approved or waiting), each programme with its month, who handles it and the budget. It can be edited, copied, or opened straight in WhatsApp.
+  - Both have a tick for "Show who suggested each programme" (off for the proposal, on for the group message by default), a tick for the idea/outline/things to settle, and a tick for declined programmes.
+
+## Planner: programmes that go together, and a redesigned page
+
+- **Attached to a bigger programme**: e.g. Professional Sunday attached to the career programme. In the form, pick it under "Attached to a bigger programme". It then shows tucked under that programme ("Comes with it") in the month and other views, takes that programme's month if it has none, and is printed straight after it in the proposal PDF and the group message. Its approval stays separate. (A programme that others are attached to can't itself be attached.)
+- **Held together with**: separate programmes meant to run side by side, e.g. the picnics with the heart-to-heart sessions. Pick them in the form; each shows a "Together with…" tag, whichever one you set it from. They stay separate programmes, so Bible study and heart-to-heart can be two things.
+- **Bulk add** has two new last columns, `attached to | held together with`, using the titles of other lines (or programmes already in the planner). The preview warns about titles it can't find. The minutes file is updated: Bible study and heart-to-heart are now separate, with the links filled in.
+- **Spreadsheet** gains "Attached to" and "Held together with" columns.
+- **Page**: a progress bar of approved / waiting / declined with the budgets; search and kind/status filters across every view; tabs for By month, By kind, **By person** (who is handling what, with "nobody yet" last) and By status; a month strip at the top showing how many programmes each month has (tap to jump); cards with a coloured edge by kind.
+
+## Karaoke
+
+Games → **Karaoke** tab. Keep a library of YouTube songs (paste a link; the title and musician fill in from YouTube and can be edited), then **Start a karaoke session**, optionally for a church event.
+
+- A session has a lineup (order, optional singer name per song) and host controls: Cover / Song / Lineup on the screen, Previous / Play / Pause / Restart / Next.
+- The sound plays on the **big screen** (`/screen/<key>`, no sign-in), not on the host's page. The screen asks for one tap first because browsers block sound until someone touches the page.
+- On an event page, the **Karaoke** card starts or adds a session. Once added, the event's Big screen card gets a **Karaoke** button, and `/events/<id>/present` follows the session.
+- Some YouTube videos refuse to play on other sites; the screen says so. Use another upload of the song.
+- New Firestore collections `karaokeSongs` and `karaokeSessions` (rules in `firestore.rules`: exco read, `canEditEvents` write). **Deploy the rules** or the pages will show a load error.
+
+### Games event: list the games
+On a games event page, the Games card has **List the games** / **Edit the list** to tick the games planned for the day (works for events started from a church event too). The cover screen updates. Karaoke's big screen no longer shows "Up next".

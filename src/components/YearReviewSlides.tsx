@@ -830,16 +830,30 @@ function PlansSlide({ data, items, part, parts, startIndex }: { data: YearReview
   return (
     <>
       <Heading
-        kicker={parts > 1 ? `Part ${part} of ${parts}` : plans.approved ? "The plan" : "Ideas on the table"}
+        kicker={parts > 1 ? `Part ${part} of ${parts}` : plans.approved ? "The plan" : "Watch this space"}
         title={`Looking ahead to ${plans.year}`}
-        sub={plans.approved ? "Here is what we are planning together." : "Nothing is final yet, but here is what we are dreaming of."}
+        sub={plans.approved ? "Here is what we are planning together." : "We have great things planned. Expect an amazing year!"}
         dark={false}
       />
-      <div className="mt-5 grid min-h-0 flex-1 grid-cols-2 content-start gap-3">
-        {items.map((p, i) => (
-          <PlanCard key={p.key} p={p} i={startIndex + i} />
-        ))}
-      </div>
+      {items.length === 0 ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
+          <div className="yr-pop text-[96px] leading-none" style={delay(0.25)}>
+            ✨
+          </div>
+          <p className="yr-rise mt-5 font-title text-[56px] leading-tight text-rccg-purple-800" style={delay(0.45)}>
+            Great things are coming
+          </p>
+          <p className="yr-rise mt-3 text-[26px] text-muted" style={delay(0.65)}>
+            Stay with us, you do not want to miss it.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-5 grid min-h-0 flex-1 grid-cols-2 content-start gap-3">
+          {items.map((p, i) => (
+            <PlanCard key={p.key} p={p} i={startIndex + i} />
+          ))}
+        </div>
+      )}
       {part === parts && plans.totalBudget > 0 && (
         <p className="yr-rise shrink-0 text-right text-[19px] font-semibold text-rccg-purple-700" style={delay(0.6)}>
           Rough budget for all of this: {naira(plans.totalBudget)}
@@ -918,7 +932,8 @@ export function buildSlides(data: YearReviewData): SlideDef[] {
   }
 
   if (data.plans) {
-    const planPages = chunk(data.plans.items, 6);
+    // No approved plans: chunk gives no pages, so one teaser page is shown instead.
+    const planPages = data.plans.items.length > 0 ? chunk(data.plans.items, 6) : [[] as ReviewPlan[]];
     planPages.forEach((page, i) =>
       slides.push({
         id: `plans-${i}`,

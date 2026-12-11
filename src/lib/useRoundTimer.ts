@@ -18,9 +18,11 @@ export interface RoundTimer {
  * being awarded mid-countdown never nudge the clock.
  */
 export function useRoundTimer(
-  session: ({ id?: string } & Pick<GameSession, "timerSeconds" | "timerState" | "timerRemaining" | "timerSeq">) | null
+  session: ({ id?: string } & Pick<GameSession, "timerSeconds" | "timerState" | "timerRemaining" | "timerSeq" | "passes" | "passSeconds">) | null
 ): RoundTimer {
-  const total = session?.timerSeconds ?? 0;
+  // A question that has been passed on to the next side has its own, usually shorter, time.
+  const passed = (session?.passes ?? 0) > 0 && (session?.passSeconds ?? 0) > 0 && (session?.timerSeconds ?? 0) > 0;
+  const total = passed ? session!.passSeconds! : session?.timerSeconds ?? 0;
   const state: TimerState = session?.timerState ?? "idle";
   const base = session?.timerRemaining ?? total;
   const key = `${session?.id ?? ""}|${session?.timerSeq ?? 0}|${state}|${base}`;

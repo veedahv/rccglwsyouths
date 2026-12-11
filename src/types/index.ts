@@ -343,7 +343,7 @@ export interface EventExpense {
 // How an event looks on the big screen (see lib/eventScreen.ts and /events/[id]/present).
 // "item" shows the agenda item that is on now, in its category's look. "games" shows the linked games event
 // live (its cover, the game being played, the standings, the final result); it is controlled from the games pages.
-export type ScreenView = "cover" | "agenda" | "item" | "games";
+export type ScreenView = "cover" | "agenda" | "item" | "games" | "karaoke";
 export type ScreenPalette = "white" | "navy" | "sky" | "green" | "red" | "gold" | "dark";
 export type ScreenIconSet = "love" | "food" | "community" | "football" | "outdoor" | "worship" | "celebration" | "learning";
 
@@ -375,6 +375,7 @@ export interface ChurchEvent {
   contributionId?: string; // set once a contribution drive has been started for this event
   screen?: EventScreen; // big-screen settings: what is shown, plus its colours and icons
   gamesEventId?: string; // set when a games event (/gameEvents/{id}) is linked to this event
+  karaokeSessionId?: string; // set when a karaoke session (/karaokeSessions/{id}) is added to this event
   programmeId?: string; // set when the event was created from a programme on the yearly planner
   createdBy: string;
   createdAt: string;
@@ -386,14 +387,35 @@ export interface ChurchEvent {
 // it, `eventId` points at that event.
 export type ProgrammeStatus = "suggested" | "approved" | "declined";
 
+// How big a programme is: a major one (concert, conference, outreach…), a smaller side activity that can sit
+// inside a major programme or a regular fellowship, or an idea for the weekly fellowship itself.
+export type ProgrammeKind = "major" | "side" | "fellowship";
+
+// One part of a programme's outline, e.g. a speaker and what they will cover.
+export interface ProgrammePart {
+  id: string;
+  title: string;
+  details?: string;
+}
+
 export interface Programme {
   id: string;
   title: string;
   idea?: string; // what it is and why
+  suggestedBy?: string; // who proposed it, as typed (one person can enter other people's ideas); falls back to createdByName
+  kind?: ProgrammeKind; // absent on older ideas
+  theme?: string; // e.g. "A Sound of Heaven"
+  audience?: string; // who it is for, e.g. "Youths and teenagers"
+  handledBy?: string; // who will handle it once it goes ahead (may differ from who suggested it)
+  partOf?: string; // id of the bigger programme this is attached to (e.g. Professional Sunday attached to the career programme)
+  togetherWith?: string[]; // ids of other programmes it is meant to be held together with (still separate programmes)
+  timesPerYear?: number; // how often it would hold in the year (absent = once)
+  parts?: ProgrammePart[]; // the outline: speakers, sessions, stages
+  notes?: string; // concerns, things to settle, who to invite…
   year: number; // the year it's planned for
   month?: number | null; // 1–12 suggested month; null/absent = not decided yet
   timeNote?: string; // free-text timeline, e.g. "Two-day retreat, late March"
-  estimatedBudget?: number | null; // ₦, rough figure while still an idea
+  estimatedBudget?: number | null; // ₦, rough figure for one time while still an idea (times timesPerYear for the year)
   status: ProgrammeStatus;
   eventId?: string; // set once an event has been created from this programme
   createdBy: string; // uid of whoever suggested it

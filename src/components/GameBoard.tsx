@@ -181,7 +181,7 @@ function TurnBanner({ session, large }: { session: GameSession; large?: boolean 
   return (
     <p className={`flex flex-wrap items-center justify-center gap-2 font-display font-semibold text-rccg-purple-700 ${large ? "text-3xl" : "text-lg"}`}>
       <span aria-hidden="true">▶</span>
-      {side.name}&rsquo;s turn
+      {session.game === "charades" ? `${side.name} is acting` : `${side.name}\u2019s turn`}
       {passed && <Badge tone="amber">Passed on · half points</Badge>}
     </p>
   );
@@ -276,6 +276,16 @@ export function RoundView({ session, round, large, showAnswer, showHint, timer, 
           <SongBars large={large} playing={!showAnswer && (!timer?.enabled || timer.state === "running")} />
           <p className={`font-display font-bold text-rccg-purple-800 ${large ? "text-7xl" : "text-3xl"}`}>Name that song</p>
           {!showAnswer && <p className={`text-muted ${large ? "text-2xl" : "text-sm"}`}>Listen closely…</p>}
+        </div>
+      )}
+
+      {game === "charades" && (
+        <div className="space-y-3">
+          <p className={`${large ? "text-9xl" : "text-6xl"}`} aria-hidden="true">
+            🎭
+          </p>
+          <p className={`font-display font-bold text-rccg-purple-800 ${large ? "text-7xl" : "text-3xl"}`}>Act it out!</p>
+          {!showAnswer && <p className={`text-muted ${large ? "text-2xl" : "text-sm"}`}>No words. Guess who or what it is…</p>}
         </div>
       )}
 

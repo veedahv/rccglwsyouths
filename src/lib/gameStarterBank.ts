@@ -706,3 +706,58 @@ export const SONG_GUESS_STARTER: Record<string, SongEntry[]> = {
     ["Here I Am to Worship", "Tim Hughes", ""],
   ],
 };
+
+// Charades: [who or what to act out, an acting tip for the person acting, scripture]. The tip is only for the
+// host and the actor: it is never shown on a screen. Pick the ones that are fun to act, and edit or add your own.
+type CharadesEntry = [answer: string, tip: string, reference: string];
+
+export const CHARADES_STARTER: Record<string, CharadesEntry[]> = {
+  "Bible characters": [
+    ["King Nebuchadnezzar", "Crawl on all fours, chew grass, grow long nails and wild hair, then stand up like a king", "Daniel 4"],
+    ["Samson", "Flex your muscles, push two pillars apart, then shake your long hair", "Judges 16"],
+    ["Goliath", "Stand as tall as you can, stomp around and roar, then fall flat on your face", "1 Samuel 17"],
+    ["David", "Swing a sling round and round over your head, then let go", "1 Samuel 17"],
+    ["Zacchaeus", "Jump to see over the crowd, then climb a tree and wave from the branches", "Luke 19"],
+    ["Noah", "Hammer a huge boat, call the animals in two by two, look up at the rain", "Genesis 6-9"],
+    ["Jonah", "Run away, get swallowed (hands as a big mouth), then be spat out on the shore", "Jonah 1-2"],
+    ["Eutychus", "Sit on a windowsill, fight to stay awake, nod off and fall out of the window", "Acts 20"],
+    ["Moses", "Raise your staff over the sea, split the water with your arms, then walk through", "Exodus 14"],
+    ["Peter", "Step out of the boat onto the water, then start to sink and shout for help", "Matthew 14"],
+    ["Delilah", "Soothe a sleeping giant, then snip his long hair with scissors and tiptoe away", "Judges 16"],
+    ["Jacob", "Wrestle with an opponent all night, then limp away holding your hip", "Genesis 32"],
+    ["Esau", "Be very hairy, hunt, then sell something for a bowl of stew", "Genesis 25"],
+    ["Elijah", "Call down fire from the sky, then ride up in a whirlwind", "2 Kings 2"],
+    ["John the Baptist", "Wear rough clothes, munch a locust, then baptise someone in the river", "Matthew 3"],
+    ["Daniel", "Pray by a window, then stand calmly among roaring lions", "Daniel 6"],
+    ["Joseph", "Show off a colourful coat, get thrown in a pit, then sit on a throne", "Genesis 37-41"],
+    ["Gideon", "Hide a torch under a jar, blow a trumpet and smash the jar", "Judges 7"],
+    ["Paul", "Be shipwrecked, swim ashore, then shake a snake off your hand into the fire", "Acts 27-28"],
+    ["Adam", "Point at animals one by one and give each a name", "Genesis 2"],
+  ],
+  "Bible stories": [
+    ["Parting of the Red Sea", "Raise your arms and push the water apart, then run through the middle", "Exodus 14"],
+    ["Walls of Jericho", "March in silence round and round, blow a trumpet, shout, then watch a wall fall", "Joshua 6"],
+    ["Feeding of the 5000", "Hold up five loaves and two fish, then hand out food to a huge crowd", "John 6"],
+    ["Calming the storm", "Rock in a boat, panic, then stand up and tell the wind to be still", "Mark 4"],
+    ["Burning bush", "Be a bush on fire that does not burn, then take your shoes off and kneel", "Exodus 3"],
+    ["Fiery furnace", "Refuse to bow, get tied up, stand in the flames and stay cool", "Daniel 3"],
+    ["Tower of Babel", "Stack bricks higher and higher, then talk gibberish to everyone around you", "Genesis 11"],
+    ["Water into wine", "Pour jars of water, taste it, and look surprised and delighted", "John 2"],
+    ["Manna from heaven", "Look up at the sky, pick up flakes from the ground and eat them", "Exodus 16"],
+    ["Jacob's ladder", "Sleep on the ground, then climb a ladder of angels up to heaven", "Genesis 28"],
+    ["The Good Samaritan", "Be hurt on the road, watch two people pass by, then be helped by a third", "Luke 10"],
+    ["The prodigal son", "Take your money and party, feed pigs, then run home to a hug", "Luke 15"],
+    ["Lazarus rising", "Be wrapped tightly like a mummy and stumble out of a tomb", "John 11"],
+    ["Peter's rooster", "Say 'I don't know him' three times, then hear a rooster crow and cry", "Luke 22"],
+  ],
+  "Animals and creatures": [
+    ["Balaam's donkey", "Stop dead on the road, refuse to move, then speak to your rider", "Numbers 22"],
+    ["The big fish that swallowed Jonah", "Open your mouth wide, swim round, then spit something out", "Jonah 1-2"],
+    ["The serpent in the garden", "Slither and hiss, and whisper into someone's ear", "Genesis 3"],
+    ["Ravens that fed Elijah", "Flap your wings and drop food into someone's hands", "1 Kings 17"],
+    ["The plague of frogs", "Hop everywhere, croak and jump onto people and tables", "Exodus 8"],
+    ["The plague of locusts", "Buzz around in a swarm and gobble up everything in sight", "Exodus 10"],
+    ["The lions in Daniel's den", "Pace, roar and show your claws, then sit quietly like a sleepy cat", "Daniel 6"],
+    ["The dove with an olive leaf", "Flap and fly in a circle, then land and hold up a small leaf", "Genesis 8"],
+  ],
+};

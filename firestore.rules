@@ -234,6 +234,17 @@ service cloud.firestore {
       }
     }
 
+    // Karaoke: the YouTube song library, and the sessions (lineups) played on the big screen.
+    // A session's public copy lives in /gameOverlays/{overlayKey}.
+    match /karaokeSongs/{songId} {
+      allow read: if isExco();
+      allow write: if hasPermission('canEditEvents');
+    }
+    match /karaokeSessions/{sessionId} {
+      allow read: if isExco();
+      allow write: if hasPermission('canEditEvents');
+    }
+
     match /gameSessions/{sessionId} {
       allow read: if isExco();
       allow write: if hasPermission('canEditEvents');

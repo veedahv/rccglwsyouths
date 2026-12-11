@@ -1,4 +1,6 @@
 import type { TeaserRun } from "@/types/teasers";
+import type { KaraokeOverlay } from "@/types/karaoke";
+import type { AgendaItem, EventScreen } from "@/types";
 // Game sessions: an admin runs a game night, picks who is playing and how
 // they are grouped, and awards points round by round (version 1 is
 // admin-scored; youths answering on their own phones is a later feature).
@@ -13,6 +15,7 @@ export type GameKind =
   | "bookGuess"
   | "songGuess"
   | "lyricsFill"
+  | "charades"
   | "spouses"
   | "spouseQuiz"
   | "relay";
@@ -27,6 +30,7 @@ export const GAME_LABEL: Record<GameKind, string> = {
   bookGuess: "Guess the Book",
   songGuess: "Guess the Song",
   lyricsFill: "Complete the Lyrics",
+  charades: "Charades",
   spouses: "Bible Couples",
   spouseQuiz: "Name the Spouse",
   relay: "Bible Relay",
@@ -72,13 +76,19 @@ export type PlayMode = "turns" | "free";
 
 /** Who Am I? and the quiz board are always turn by turn. */
 export function gameAlwaysTurns(game: GameKind): boolean {
-  return game === "whoAmI" || game === "board" || game === "spouses";
+  // Charades: one side acts and guesses at a time. A miss can be passed to the next side to steal for half points.
+  return game === "whoAmI" || game === "board" || game === "spouses" || game === "charades";
 }
 
 /** The quick-answer games, where the admin chooses between turn by turn and first to answer. */
 export function gameCanChoosePlayMode(game: GameKind): boolean {
   // The relay is a race between teams, so it is never turn by turn.
   return !gameAlwaysTurns(game) && game !== "relay";
+}
+
+/** Charades: the host sees who or what to act (and a tip) and shows it to the person acting. Nothing of it is on a screen. */
+export function gameHasActing(game: GameKind): boolean {
+  return game === "charades";
 }
 
 /** In a fill-in-the-missing-word verse, each missing word is marked with this. */
@@ -115,6 +125,10 @@ export const BLANK = "___";
 // - lyricsFill ("Complete the Lyrics"): `statement` is the opening of the song (a line or two) that is shown,
 //   `answer` is the lyric that comes next, which players have to continue with, and `reference` is the
 //   song and artist. `audioUrl` and `cue` work as above (e.g. play the intro, or the track up to that line).
+// - charades: `answer` is who or what is acted out (e.g. "King Nebuchadnezzar"), `category` is the kind (Bible
+//   characters, Bible stories, Animals…), `cue` is an acting tip only the host and the actor see (e.g. "crawl and
+//   chew grass"), and `reference` is the scripture, shown on reveal. The screen shows only that someone is acting
+//   and the category, until the host reveals the answer.
 // - relay ("Bible Relay", an in-person race): `statement` is a Bible reference that is called
 //   out (e.g. "John 3:16"), `category` is the difficulty (Easy, Medium or Hard) and `value` is
 //   the points for the team that finds it first.
@@ -135,7 +149,7 @@ export interface GameQuestion {
   reference?: string; // bibleOrCap (Scripture only), emoji and fillBlank (e.g. "Philippians 4:13")
   explanation?: string; // bibleOrCap, Cap only (where the saying really comes from)
   audioUrl?: string; // songGuess and lyricsFill: link to the clip, played from the host's run screen only
-  cue?: string; // songGuess and lyricsFill: a note for the host, never shown on a screen
+  cue?: string; // songGuess, lyricsFill and charades: a note for the host, never shown on a screen
   createdAt: string;
 }
 
@@ -185,7 +199,7 @@ export interface GameRound {
   reference?: string;
   explanation?: string;
   audioUrl?: string; // songGuess and lyricsFill: host only, never sent to the overlay
-  cue?: string; // songGuess and lyricsFill: host only, never sent to the overlay
+  cue?: string; // songGuess, lyricsFill and charades: host only, never sent to the overlay
   category: string;
   awards: Record<string, number>; // sideId -> points won this round
 }
@@ -235,6 +249,9 @@ export interface GameSession {
   // left as of the last change, and a counter so every screen restarts its
   // own countdown only when the admin actually touches the timer.
   timerSeconds?: number;
+  // Turn by turn: seconds the next side gets when a question is passed on to it (the half-points chance).
+  // Missing or 0 means the same time as the round. See useRoundTimer.
+  passSeconds?: number;
   timerState?: TimerState;
   timerRemaining?: number;
   timerSeq?: number;
@@ -419,8 +436,37 @@ export interface EventOverlay {
   summary: EventSummary;
 }
 
-/** An overlay document is either a game (redacted) or the event's own screen. */
-export type OverlayDoc = GameSession | EventOverlay | TeaserRun;
+/**
+ * What /gameOverlays/{screenKey} holds for a church event's public big screen: only what the screen
+ * shows (title, date, venue, theme, agenda, look), never budgets, tasks or notes. When the screen is
+ * on "Games", `gamesOverlayKey` points at the linked games event's own overlay, which it then follows.
+ */
+export interface ChurchScreenDoc {
+  kind: "churchScreen";
+  event: {
+    title: string;
+    date: string;
+    time?: string;
+    venue?: string;
+    theme?: string;
+    agenda: AgendaItem[];
+    screen: EventScreen;
+  };
+  excos: { id: string; name: string; gender?: "male" | "female" }[]; // only the people named on the agenda
+  gamesOverlayKey?: string;
+  karaokeOverlayKey?: string; // the linked karaoke session's overlay, followed when the screen is on "Karaoke"
+}
+
+/** An overlay document is a game (redacted), a games event's screen, a teaser, or a church event's screen. */
+export type OverlayDoc = GameSession | EventOverlay | TeaserRun | ChurchScreenDoc | KaraokeOverlay;
+
+export function isKaraokeDoc(doc: OverlayDoc): doc is KaraokeOverlay {
+  return (doc as KaraokeOverlay).kind === "karaoke";
+}
+
+export function isChurchScreenOverlay(doc: OverlayDoc): doc is ChurchScreenDoc {
+  return (doc as ChurchScreenDoc).kind === "churchScreen";
+}
 
 export function isTeaserOverlay(doc: OverlayDoc): doc is TeaserRun {
   return (doc as TeaserRun).kind === "teaser";

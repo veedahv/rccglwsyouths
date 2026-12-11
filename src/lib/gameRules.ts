@@ -16,7 +16,7 @@ function plural(n: number, word: string): string {
  * game is turn by turn or first to answer, and mentions the timer and the
  * number of rounds that were set up.
  */
-export function howToPlay(session: Pick<GameSession, "game" | "mode" | "playMode" | "timerSeconds" | "rounds" | "sides">): HowToPlay {
+export function howToPlay(session: Pick<GameSession, "game" | "mode" | "playMode" | "timerSeconds" | "passSeconds" | "rounds" | "sides">): HowToPlay {
   const turns = session.playMode === "turns";
   const audience = session.mode === "audience";
   const seconds = session.timerSeconds ?? 0;
@@ -33,7 +33,7 @@ export function howToPlay(session: Pick<GameSession, "game" | "mode" | "playMode
     : turns
     ? [
         "It is one side's turn at a time. Only the side whose turn it is may answer.",
-        "A right answer wins the points. A miss can be passed to the next side for half points, or to no one.",
+        `A right answer wins the points. A miss can be passed to the next side for half points${seconds > 0 && (session.passSeconds ?? 0) > 0 ? ` (they get ${plural(session.passSeconds!, "second")})` : ""}, or to no one.`,
       ]
     : ["Whoever answers first and gets it right wins the points for their side."];
 
@@ -127,6 +127,21 @@ export function howToPlay(session: Pick<GameSession, "game" | "mode" | "playMode
           "The title is revealed with who wrote or sang it.",
           ...(timer ? [timer] : []),
           `There are ${plural(session.rounds.length, "song")} to guess. ${audience ? "The person with the most points wins." : "The side with the most points wins."}`,
+        ],
+      };
+    case "charades":
+      return {
+        summary: "Act it out without a word. Can your side guess who or what it is?",
+        steps: [
+          audience
+            ? "One person is picked to act. The host quietly shows them who or what to act out."
+            : "One person from the side whose turn it is comes up to act. The host quietly shows them who or what to act out.",
+          "Act it out with your body and face. No talking, no sounds, no writing and no pointing at things around you.",
+          audience ? "Everyone else guesses out loud. The first right answer wins the points." : "Their side calls out guesses. The first right answer wins the points for the side.",
+          ...(!audience && turns ? ["If the side runs out of time or misses, the next side can have a go at guessing for half points, or the round can go to no one."] : []),
+          "The answer is revealed on the screen.",
+          ...(timer ? ["You have " + plural(seconds, "second") + " to act. The clock starts when the host starts it."] : []),
+          `There are ${plural(session.rounds.length, "round")} to act. ${audience ? "The person with the most points wins." : "The side with the most points wins."}`,
         ],
       };
     case "lyricsFill":

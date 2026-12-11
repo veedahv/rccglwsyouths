@@ -2,39 +2,31 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
-import { subscribeChurchEvent } from "@/lib/events";
-import { listExcos } from "@/lib/excos";
-import { screenLook } from "@/lib/agendaCategories";
-import RequireAuth from "@/components/RequireAuth";
-import FullscreenButton from "@/components/FullscreenButton";
-import EventScreenView from "@/components/EventScreenView";
-import GamesEventScreen from "@/components/GamesEventScreen";
-import { screenOf } from "@/lib/eventScreen";
+import { subscribeOverlay } from "@/lib/games";
+import PublicEventScreen from "@/components/PublicEventScreen";
 import { Loading, Notice } from "@/components/ui";
-import type { ChurchEvent, ExcoMember } from "@/types";
+import { isChurchScreenOverlay } from "@/types/games";
+import type { ChurchScreenDoc } from "@/types/games";
 
-// The big screen for an event. It only listens: the cover, the agenda, the colours and icons
-// are all chosen on the event page, and this screen follows. It sits on top of the app's sidebar.
-// With "Games" picked it shows the linked games event instead, and follows the games pages.
-function PresentInner() {
+// The big screen for an event. It needs no sign-in, so it opens on any computer, TV or projector, and it
+// only listens: the cover, the agenda, the games, the colours and icons are all chosen on the event page
+// (and the games on the games pages). It reads the small copy of the event the event page keeps for it,
+// which holds only what the screen shows. It sits on top of the app's sidebar.
+export default function EventPresentPage() {
   const { id } = useParams<{ id: string }>();
-  const [event, setEvent] = useState<ChurchEvent | null>(null);
-  const [excos, setExcos] = useState<ExcoMember[]>([]);
+  const [doc, setDoc] = useState<ChurchScreenDoc | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
-    // Owner names on the agenda are a nice extra, so a failure here doesn't stop the screen.
-    listExcos().then(setExcos).catch(() => setExcos([]));
-    return subscribeChurchEvent(
+    return subscribeOverlay(
       id,
-      (e) => {
-        setEvent(e);
+      (d) => {
+        setDoc(d && isChurchScreenOverlay(d) ? d : null);
         setLoading(false);
       },
       () => {
-        setError("Couldn't load this event.");
+        setError(true);
         setLoading(false);
       }
     );
@@ -47,37 +39,14 @@ function PresentInner() {
       </div>
     );
   }
-  if (error || !event) {
+  if (error || !doc) {
     return (
       <div className="fixed inset-0 z-50 overflow-y-auto bg-mist p-8">
-        <Notice tone="error">{error ?? "This event was not found."}</Notice>
+        <Notice tone="error">
+          This screen isn&apos;t ready. Open the event once from the app (as someone who can edit events) and it will appear here.
+        </Notice>
       </div>
     );
   }
-
-  // "Games": show the linked games event live. What is on it is controlled from the games pages.
-  if (event.gamesEventId && screenOf(event).view === "games") {
-    return <GamesEventScreen gamesEventId={event.gamesEventId} exitHref={`/events/${event.id}`} />;
-  }
-
-  const dark = screenLook(event).dark;
-  return (
-    <div className="fixed inset-0 z-50">
-      <EventScreenView event={event} excos={excos} />
-      <div className="absolute right-4 top-6 z-30 flex items-center gap-3">
-        <FullscreenButton tone="dark" className={dark ? "" : "!text-black/40 hover:!text-black"} />
-        <Link href={`/events/${event.id}`} className={`text-sm ${dark ? "text-white/40 hover:text-white" : "text-black/40 hover:text-black"}`}>
-          Exit
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-export default function EventPresentPage() {
-  return (
-    <RequireAuth>
-      <PresentInner />
-    </RequireAuth>
-  );
+  return <PublicEventScreen doc={doc} />;
 }

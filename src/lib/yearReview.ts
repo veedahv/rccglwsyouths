@@ -149,7 +149,7 @@ export interface ReviewPlan {
 
 export interface ReviewPlans {
   year: number;
-  approved: boolean; // false means these are ideas that haven't been approved yet
+  approved: boolean; // false means nothing is approved yet (items is empty and the slide shows a teaser)
   items: ReviewPlan[];
   totalBudget: number;
 }
@@ -284,12 +284,12 @@ async function loadFinance(year: number): Promise<ReviewFinance | null> {
 
 async function loadPlans(year: number): Promise<ReviewPlans | null> {
   const programmes = await listProgrammes(year);
-  const approved = programmes.filter((p) => p.status === "approved");
-  const chosen = approved.length > 0 ? approved : programmes.filter((p) => p.status === "suggested");
-  if (chosen.length === 0) return null;
+  // Only approved programmes are shown. With none approved yet, the slide still appears (items is empty)
+  // and shows a "great things are coming" teaser instead of unapproved ideas.
+  const chosen = programmes.filter((p) => p.status === "approved");
   return {
     year,
-    approved: approved.length > 0,
+    approved: chosen.length > 0,
     items: chosen.map((p) => ({
       key: p.id,
       title: p.title,
