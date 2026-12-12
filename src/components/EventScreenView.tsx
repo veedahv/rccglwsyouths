@@ -255,8 +255,9 @@ function AgendaScreen({ event, excos, nowIndex }: { event: ChurchEvent; excos: E
   const agenda = event.agenda ?? [];
   const twoCols = agenda.length > 7;
 
-  function owner(id?: string) {
-    const ex = excos.find((e) => e.id === id);
+  function owner(a: { owner?: string; externalOwner?: string }) {
+    if (a.externalOwner?.trim()) return a.externalOwner.trim();
+    const ex = excos.find((e) => e.id === a.owner);
     return ex ? formatPersonName(ex.name, ex.gender) : "";
   }
 
@@ -305,9 +306,9 @@ function AgendaScreen({ event, excos, nowIndex }: { event: ChurchEvent; excos: E
                   <span className="block font-display font-semibold" style={{ fontSize: twoCols ? "3.2cqmin" : "4cqmin" }}>
                     {a.item}
                   </span>
-                  {(categoryOf(a) || owner(a.owner)) && (
+                  {(categoryOf(a) || owner(a)) && (
                     <span className="block" style={{ fontSize: "2.2cqmin", opacity: 0.75 }}>
-                      {[categoryOf(a)?.label, owner(a.owner)].filter(Boolean).join(" · ")}
+                      {[categoryOf(a)?.label, owner(a)].filter(Boolean).join(" · ")}
                     </span>
                   )}
                 </span>
@@ -362,7 +363,7 @@ function ItemScreen({
   const isWord = item.category === "word";
   const next = event.agenda?.[nowIndex + 1];
   const ex = excos.find((e) => e.id === item.owner);
-  const owner = ex ? formatPersonName(ex.name, ex.gender) : "";
+  const owner = item.externalOwner?.trim() || (ex ? formatPersonName(ex.name, ex.gender) : "");
   const description = item.description?.trim();
   const headline = isWord && item.title?.trim() ? item.title.trim() : item.item;
 

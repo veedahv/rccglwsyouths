@@ -148,7 +148,8 @@ export default function KaraokeScreen({ doc }: { doc: KaraokeOverlay }) {
 
       {/* The player stays mounted (so it keeps its place); it is only visible on a song. */}
       <div className={["absolute inset-0 flex flex-col items-center justify-center px-[4vw]", showSong ? "" : "pointer-events-none opacity-0"].join(" ")}>
-        <div className="relative aspect-video w-full max-w-[min(92vw,calc((100vh-14rem)*16/9))] overflow-hidden rounded-2xl bg-black shadow-2xl [&_iframe]:h-full [&_iframe]:w-full">
+        {/* <div className="relative aspect-video w-full max-w-[min(92vw,calc((100vh-14rem)*16/9))] overflow-hidden rounded-2xl bg-black shadow-2xl [&_iframe]:h-full [&_iframe]:w-full"> */}
+        <div className="relative aspect-video w-full max-w-[min(92vw,calc((100vh-2rem)*16/9))] overflow-hidden rounded-2xl bg-black shadow-2xl [&_iframe]:h-full [&_iframe]:w-full">
           <div ref={holder} className="h-full w-full" />
           {error !== null && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/85 p-8 text-center text-xl">
@@ -156,14 +157,14 @@ export default function KaraokeScreen({ doc }: { doc: KaraokeOverlay }) {
             </div>
           )}
         </div>
-        {song && (
+        {/* {song && (
           <div className="mt-6 w-full max-w-[min(92vw,calc((100vh-14rem)*16/9))]">
             <p className="text-[clamp(1.5rem,3.6vw,3.5rem)] font-bold leading-tight">{song.title}</p>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 text-[clamp(1rem,2vw,2rem)] text-white/75">
               <span>{[song.artist, song.singer && `sung by ${song.singer}`].filter(Boolean).join(" · ")}</span>
             </div>
           </div>
-        )}
+        )} */}
       </div>
 
       {doc.view === "cover" || (doc.view === "song" && !song) ? (

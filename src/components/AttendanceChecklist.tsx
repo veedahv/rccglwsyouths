@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getAttendanceForGathering,
   markPresent,
@@ -8,12 +8,13 @@ import {
   GatheringType,
 } from "@/lib/attendance";
 import { addGuest, listGuests, makeGuestAYouth, removeGuest } from "@/lib/guests";
+import { applyMarks, deleteMark, subscribeMarks } from "@/lib/checkIn";
 import { createYouth } from "@/lib/youths";
 import { useAuth } from "@/lib/useAuth";
 import { formatPersonName } from "@/lib/formatName";
 import { todayISO } from "@/lib/format";
 import { Badge, Loading, Notice } from "@/components/ui";
-import type { Attendee, Guest, Youth } from "@/types";
+import type { Attendee, CheckInMark, Guest, Youth } from "@/types";
 
 interface Props {
   gatheringType: GatheringType;
@@ -25,6 +26,9 @@ interface Props {
   // parent can turn it off.
   allowQuickAdd?: boolean;
   onYouthAdded?: (youth: Youth) => void; // let the parent refresh its list
+  // Set while the event's usher check-in link is on. Whatever the ushers mark is brought in here as it
+  // happens (events only).
+  checkInKey?: string;
 }
 
 type AddKind = "guest" | "youth";
@@ -36,6 +40,7 @@ export default function AttendanceChecklist({
   canEdit,
   allowQuickAdd = true,
   onYouthAdded,
+  checkInKey,
 }: Props) {
   const { user } = useAuth();
   const [present, setPresent] = useState<Set<string>>(new Set());
@@ -45,23 +50,65 @@ export default function AttendanceChecklist({
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newChurch, setNewChurch] = useState("");
   // Someone who isn't on the list is usually a visitor, so that is the starting choice. A guest is listed
   // for this gathering only; a youth joins the youth list.
   const [addKind, setAddKind] = useState<AddKind>("guest");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The latest callback, so the check-in subscription below doesn't restart every time the parent re-renders.
+  const onYouthAddedRef = useRef(onYouthAdded);
+  onYouthAddedRef.current = onYouthAdded;
+
+  const reload = useCallback(
+    () =>
+      Promise.all([
+        getAttendanceForGathering(gatheringType, gatheringId),
+        // If guests can't be read (say, the new rules aren't deployed yet), the youths' attendance still loads.
+        listGuests(gatheringType, gatheringId).catch(() => [] as Guest[]),
+      ]).then(([set, guestList]) => {
+        setPresent(set);
+        setGuests(guestList);
+        setLoading(false);
+      }),
+    [gatheringType, gatheringId]
+  );
+
   useEffect(() => {
-    Promise.all([
-      getAttendanceForGathering(gatheringType, gatheringId),
-      // If guests can't be read (say, the new rules aren't deployed yet), the youths' attendance still loads.
-      listGuests(gatheringType, gatheringId).catch(() => [] as Guest[]),
-    ]).then(([set, guestList]) => {
-      setPresent(set);
-      setGuests(guestList);
-      setLoading(false);
-    });
-  }, [gatheringType, gatheringId]);
+    void reload();
+  }, [reload]);
+
+  // The usher check-in link: marks come in live and are turned into attendance and guests here. Updates are
+  // handled one after another, so a burst of check-ins never runs over itself.
+  useEffect(() => {
+    if (!checkInKey || !canEdit || gatheringType !== "events") return;
+    let chain: Promise<unknown> = Promise.resolve();
+    const unsubscribe = subscribeMarks(
+      checkInKey,
+      (_marks, changes) => {
+        // Only additions and edits count. Deleting a mark (an exco removing someone, or the link being
+        // turned off) must never undo attendance, and cancelling is an edit.
+        const changed = changes.filter((c) => c.type !== "removed").map((c) => ({ ...(c.doc.data() as Omit<CheckInMark, "id">), id: c.doc.id }));
+        if (changed.length === 0) return;
+        chain = chain
+          .then(() => applyMarks(gatheringId, changed))
+          .then(() => {
+            // Someone the ushers added as a youth now exists on the roster: let the page list them.
+            for (const m of changed) {
+              if (m.kind === "newYouth" && m.youthId && !m.cancelled) {
+                onYouthAddedRef.current?.({ id: m.youthId, name: m.name, active: true, joinedAt: todayISO() });
+              }
+            }
+            return reload();
+          })
+          .catch((err) => console.error(err));
+      },
+      (err) => console.warn("Check-in link couldn't be read", err)
+    );
+    return unsubscribe;
+  }, [checkInKey, canEdit, gatheringType, gatheringId, reload]);
 
   async function toggle(youthId: string) {
     if (!canEdit || !user) return;
@@ -69,6 +116,7 @@ export default function AttendanceChecklist({
     try {
       if (present.has(youthId)) {
         await unmarkPresent(gatheringType, gatheringId, youthId);
+        await deleteMark(checkInKey, youthId); // so the check-in link doesn't bring them back
         setPresent((prev) => {
           const next = new Set(prev);
           next.delete(youthId);
@@ -93,7 +141,7 @@ export default function AttendanceChecklist({
     setError(null);
     try {
       if (addKind === "guest") {
-        const guest = await addGuest(gatheringType, gatheringId, name, user.uid);
+        const guest = await addGuest(gatheringType, gatheringId, name, user.uid, { phone: newPhone, church: newChurch });
         setGuests((prev) => [...prev, guest]);
       } else {
         const id = await createYouth({ name });
@@ -102,6 +150,8 @@ export default function AttendanceChecklist({
         setPresent((prev) => new Set(prev).add(id));
       }
       setNewName("");
+      setNewPhone("");
+      setNewChurch("");
       setShowAdd(false);
     } catch (err) {
       console.error(err);
@@ -117,6 +167,7 @@ export default function AttendanceChecklist({
     setError(null);
     try {
       await removeGuest(gatheringType, gatheringId, guest.id);
+      await deleteMark(checkInKey, guest.id); // a guest from the check-in link has the same id as its mark
       setGuests((prev) => prev.filter((g) => g.id !== guest.id));
     } catch (err) {
       console.error(err);
@@ -134,6 +185,7 @@ export default function AttendanceChecklist({
     setError(null);
     try {
       const youth = await makeGuestAYouth(gatheringType, gatheringId, guest, user.uid);
+      await deleteMark(checkInKey, guest.id);
       onYouthAdded?.(youth);
       setGuests((prev) => prev.filter((g) => g.id !== guest.id));
       setPresent((prev) => new Set(prev).add(youth.id));
@@ -227,9 +279,14 @@ export default function AttendanceChecklist({
           <ul className="divide-y divide-line rounded-lg border border-line text-sm">
             {filteredGuests.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <span className="flex items-center gap-2 font-medium">
-                  {g.name}
-                  <Badge tone="purple">Guest</Badge>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-medium">
+                    {g.name}
+                    <Badge tone="purple">Guest</Badge>
+                  </span>
+                  {(g.phone || g.church) && (
+                    <span className="block text-xs text-muted">{[g.church, g.phone].filter(Boolean).join(" · ")}</span>
+                  )}
                 </span>
                 {canEdit && (
                   <span className="flex items-center gap-1">
@@ -305,6 +362,25 @@ export default function AttendanceChecklist({
                   </label>
                 ))}
               </div>
+              {addKind === "guest" && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="Phone number (optional)"
+                    aria-label="Phone number (optional)"
+                    inputMode="tel"
+                    className="input"
+                  />
+                  <input
+                    value={newChurch}
+                    onChange={(e) => setNewChurch(e.target.value)}
+                    placeholder="Church (optional)"
+                    aria-label="Church (optional)"
+                    className="input"
+                  />
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" disabled={adding || !newName.trim()} className="btn-primary btn-sm">
                   {adding ? "Adding…" : addKind === "guest" ? "Add guest" : "Add youth and mark present"}

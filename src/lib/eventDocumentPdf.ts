@@ -228,7 +228,7 @@ function drawAgenda(ctx: Ctx, event: ChurchEvent, ownerNames: Record<string, str
     drawRow(ctx, cols, [
       { text: pdfSafe(formatTime(a.time)) },
       { text: pdfSafe(a.item) },
-      { text: pdfSafe(a.owner ? ownerNames[a.owner] ?? "" : "") },
+      { text: pdfSafe(a.externalOwner?.trim() || (a.owner ? ownerNames[a.owner] ?? "" : "")) },
     ]);
   }
   ctx.y += 6;

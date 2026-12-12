@@ -259,6 +259,7 @@ export interface AgendaItem {
   item: string;
   time?: string;
   owner?: string; // excoId
+  externalOwner?: string; // someone who is not an exco (the youth pastor, a guest minister…), typed in; used instead of `owner`
   category?: AgendaCategory; // missing: a plain item
   title?: string; // only for the word: the message title ("item" stays "Word / Message")
   description?: string; // extra detail shown on the item's screen: the text for the word, the talk show blurb, a prayer point…
@@ -374,6 +375,7 @@ export interface ChurchEvent {
   onHold?: boolean; // paused for now; the linked contribution is held with it. Missing means not on hold.
   contributionId?: string; // set once a contribution drive has been started for this event
   screen?: EventScreen; // big-screen settings: what is shown, plus its colours and icons
+  checkInKey?: string; // set while the usher check-in link is on (see CheckIn)
   gamesEventId?: string; // set when a games event (/gameEvents/{id}) is linked to this event
   karaokeSessionId?: string; // set when a karaoke session (/karaokeSessions/{id}) is added to this event
   programmeId?: string; // set when the event was created from a programme on the yearly planner
@@ -447,8 +449,42 @@ export interface AttendanceRecord {
 export interface Guest {
   id: string;
   name: string;
-  addedBy: string; // uid of the exco who added them
+  phone?: string;
+  church?: string; // the church they came from
+  addedBy: string; // uid of the exco who added them, or "checkin" when an usher added them from the check-in link
   addedAt: string;
+}
+
+// The usher check-in link for an event (/checkIns/{key}). The key is a long random ID that works like a
+// private link: anyone holding it can open the page and mark people in, without signing in. The roster is a
+// copy of the youths' names only (no phone numbers or other details), refreshed from the event page.
+export interface CheckInRosterEntry {
+  id: string;
+  name: string;
+  gender?: "male" | "female";
+}
+
+export interface CheckIn {
+  eventId: string;
+  title: string;
+  date: string;
+  venue?: string;
+  roster: CheckInRosterEntry[];
+  createdAt: string;
+}
+
+// One person checked in by an usher (/checkIns/{key}/marks/{id}). For a youth the id is the youth's id.
+// "newYouth" is someone not on the list who is to join the youth list (the event page creates the record,
+// ushers can't), and "guest" is a visitor. `cancelled` is how an usher undoes a mistake.
+export interface CheckInMark {
+  id: string;
+  kind: "youth" | "newYouth" | "guest";
+  youthId?: string;
+  name: string;
+  phone?: string;
+  church?: string;
+  markedAt: string;
+  cancelled?: boolean;
 }
 
 // Anyone who can appear on an attendance checklist — a youth, or an exco

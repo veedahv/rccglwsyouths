@@ -39,6 +39,10 @@ export default function AgendaEditor({ agenda, excos, canEdit, onChange }: Props
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
 
+  function ownerLabel(a: AgendaItem) {
+    return a.externalOwner?.trim() || ownerName(a.owner);
+  }
+
   function ownerName(id?: string) {
     const exco = excos.find((m) => m.id === id);
     return exco ? formatPersonName(exco.name, exco.gender) : undefined;
@@ -84,7 +88,7 @@ export default function AgendaEditor({ agenda, excos, canEdit, onChange }: Props
                 </p>
                 {a.title && <p className="text-sm text-ink/80">{a.title}</p>}
                 {a.description && <p className="line-clamp-2 whitespace-pre-line text-xs text-muted">{a.description}</p>}
-                {a.owner && <p className="text-xs text-muted">{ownerName(a.owner) ?? "Unknown"}</p>}
+                {(a.owner || a.externalOwner) && <p className="text-xs text-muted">{ownerLabel(a) ?? "Unknown"}</p>}
               </div>
               {canEdit && (
                 <div className="flex shrink-0 items-center gap-0.5">
@@ -157,7 +161,9 @@ function AgendaModal({
 }) {
   const [item, setItem] = useState(initial?.item ?? "");
   const [time, setTime] = useState(parseLooseTime(initial?.time));
-  const [owner, setOwner] = useState(initial?.owner ?? "");
+  const OTHER = "__other";
+  const [owner, setOwner] = useState(initial?.externalOwner ? OTHER : initial?.owner ?? "");
+  const [externalOwner, setExternalOwner] = useState(initial?.externalOwner ?? "");
   const [category, setCategory] = useState<AgendaCategory | "">(initial?.category ?? "");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -172,7 +178,7 @@ function AgendaModal({
     onSave({
       item: item.trim(),
       ...(time ? { time } : {}),
-      ...(owner ? { owner } : {}),
+      ...(owner === OTHER ? (externalOwner.trim() ? { externalOwner: externalOwner.trim() } : {}) : owner ? { owner } : {}),
       ...(category ? { category } : {}),
       ...(def?.titleLabel && title.trim() ? { title: title.trim() } : {}),
       ...(category && description.trim() ? { description: description.trim() } : {}),
@@ -231,12 +237,22 @@ function AgendaModal({
           <Field label="Owner (optional)">
             <select value={owner} onChange={(e) => setOwner(e.target.value)} className="input">
               <option value="">No owner</option>
+              <option value={OTHER}>Someone outside the exco…</option>
               {excos.map((m) => (
                 <option key={m.id} value={m.id}>
                   {formatPersonName(m.name, m.gender)}
                 </option>
               ))}
             </select>
+            {owner === OTHER && (
+              <input
+                value={externalOwner}
+                onChange={(e) => setExternalOwner(e.target.value)}
+                placeholder="Pastor Ade (Youth Pastor)"
+                aria-label="Name of the person outside the exco"
+                className="input mt-2"
+              />
+            )}
           </Field>
         </div>
         {category && AGENDA_CATEGORIES[category].titleLabel && (

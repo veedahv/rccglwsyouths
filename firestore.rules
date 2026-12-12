@@ -199,6 +199,32 @@ service cloud.firestore {
       }
     }
 
+    // The usher check-in link for an event. Like the OBS overlay, the long random ID is the private link:
+    // anyone holding it can open that one check-in and mark people in without signing in (ushers don't have
+    // accounts), but nobody can list them. Marks can only be added or cancelled while the link is on, in a
+    // fixed shape with size limits; removing them for good is for whoever can edit events. Turning the link
+    // off deletes the parent document, which stops all further marks.
+    match /checkIns/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if hasPermission('canEditEvents');
+
+      match /marks/{markId} {
+        allow get, list: if true;
+        allow create, update: if exists(/databases/$(database)/documents/checkIns/$(key))
+          && request.resource.data.keys().hasOnly(['kind', 'youthId', 'name', 'phone', 'church', 'markedAt', 'cancelled'])
+          && request.resource.data.kind in ['youth', 'newYouth', 'guest']
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+          && request.resource.data.markedAt is string
+          && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+          && (!('church' in request.resource.data) || (request.resource.data.church is string && request.resource.data.church.size() <= 100))
+          && (!('youthId' in request.resource.data) || (request.resource.data.youthId is string && request.resource.data.youthId.size() <= 60))
+          && (!('cancelled' in request.resource.data) || request.resource.data.cancelled is bool);
+        allow delete: if hasPermission('canEditEvents');
+      }
+    }
+
     // Game nights. Any exco can read the question bank and watch a session
     // (including the big-screen view); creating sessions, running them
     // (awarding points) and editing the question bank need canEditEvents,
@@ -304,6 +330,29 @@ service cloud.firestore {
     match /notifications/{uid}/{notifId} {
       allow read, update: if isSignedIn() && request.auth.uid == uid;
       allow write: if false; // created by Cloud Functions
+    }
+
+        // ---- Read access for every active exco ----
+    //
+    // Collection-group queries (one query across every "attendance" or "dues" collection, used for a
+    // youth's attendance history and the financial reports) are only allowed by a rule written in this
+    // /{path=**}/name/{doc} form. The nested rules above don't count for them, so without these every
+    // such read fails with "Missing or insufficient permissions". Read only: writes are still decided by
+    // the nested rules above.
+    match /{path=**}/attendance/{id} {
+      allow read: if isExco();
+    }
+    match /{path=**}/dues/{id} {
+      allow read: if isExco();
+    }
+
+    // A safety net so an active exco can read everything, including any collection added later that
+    // doesn't have its own rule yet (a missing rule means "denied" in Firestore). Two are left out on
+    // purpose because they're private to one person: notifications, and the login-to-exco links in
+    // /accounts (each person reads only their own, above). This only ever grants reading. Every write
+    // is still decided by the specific rules above, and a collection with no rule can't be written.
+    match /{collectionId}/{rest=**} {
+      allow read: if isExco() && !(collectionId in ['notifications', 'accounts']);
     }
   }
 }

@@ -196,7 +196,12 @@ async function loadGames(year: number, churchEvents: Awaited<ReturnType<typeof l
 
   const dateOf = (e: (typeof gameEvents)[number]) =>
     (e.churchEventId ? churchEvents.find((c) => c.id === e.churchEventId)?.date : undefined) ?? e.createdAt.slice(0, 10);
-  const finished = gameEvents.filter((e) => e.status === "finished" && dateOf(e).startsWith(prefix));
+  // const finished = gameEvents.filter((e) => e.status === "finished" && dateOf(e).startsWith(prefix));
+  // Game days belonging to a church event that is on hold stay out too.
+  const heldEventIds = new Set(churchEvents.filter((c) => c.onHold).map((c) => c.id));
+  const finished = gameEvents.filter(
+    (e) => e.status === "finished" && !(e.churchEventId && heldEventIds.has(e.churchEventId)) && dateOf(e).startsWith(prefix)
+  );
   const played = sessions.filter((s) => hasStarted(s) && s.status === "finished" && s.createdAt.startsWith(prefix));
 
   let outdoor = 0;
@@ -247,7 +252,8 @@ async function loadGames(year: number, churchEvents: Awaited<ReturnType<typeof l
 async function loadContributions(year: number): Promise<ReviewContributions | null> {
   const prefix = `${year}-`;
   const all = await listContributionsWithStats();
-  const inYear = all.filter((c) => contributionStartDate(c).startsWith(prefix) || c.endDate?.startsWith(prefix));
+  // Drives on hold (including those held with their event) stay out of the slideshow.
+  const inYear = all.filter((c) => !c.onHold && (contributionStartDate(c).startsWith(prefix) || c.endDate?.startsWith(prefix)));
   if (inYear.length === 0) return null;
 
   const drives: ReviewDrive[] = inYear
@@ -314,7 +320,7 @@ export async function buildYearReview(year: number): Promise<YearReviewData> {
 
   // Completed events: this year's, and already past.
   const events: ReviewEvent[] = (churchEvents ?? [])
-    .filter((e) => e.date.startsWith(`${year}-`) && e.date <= today)
+    .filter((e) => !e.onHold && e.date.startsWith(`${year}-`) && e.date <= today)
     .map((e) => ({
       key: e.id,
       title: e.title,
@@ -371,13 +377,13 @@ export async function buildYearReview(year: number): Promise<YearReviewData> {
     manualGameDays.length === 0
       ? games
       : games
-      ? {
+        ? {
           ...games,
           gameDays: games.gameDays + manualGameDays.length,
           outdoorGames: games.outdoorGames + manualOutdoor,
           recent: [...games.recent, ...manualGameDays].sort(byDateDesc).slice(0, 4),
         }
-      : {
+        : {
           recorded: false,
           gameDays: manualGameDays.length,
           gamesPlayed: 0,

@@ -27,9 +27,21 @@ export async function listGuests(type: GatheringType, gatheringId: string): Prom
     .sort((a, b) => a.addedAt.localeCompare(b.addedAt));
 }
 
-export async function addGuest(type: GatheringType, gatheringId: string, name: string, addedBy: string): Promise<Guest> {
+export async function addGuest(
+  type: GatheringType,
+  gatheringId: string,
+  name: string,
+  addedBy: string,
+  details: { phone?: string; church?: string } = {}
+): Promise<Guest> {
   const ref = doc(collection(db, guestsPath(type, gatheringId)));
-  const data: Omit<Guest, "id"> = { name: name.trim(), addedBy, addedAt: new Date().toISOString() };
+  const data: Omit<Guest, "id"> = {
+    name: name.trim(),
+    ...(details.phone?.trim() ? { phone: details.phone.trim() } : {}),
+    ...(details.church?.trim() ? { church: details.church.trim() } : {}),
+    addedBy,
+    addedAt: new Date().toISOString(),
+  };
   await setDoc(ref, data);
   return { id: ref.id, ...data };
 }
@@ -43,7 +55,7 @@ export async function removeGuest(type: GatheringType, gatheringId: string, gues
  * creates the youth, marks them present at this gathering, and removes the guest entry.
  */
 export async function makeGuestAYouth(type: GatheringType, gatheringId: string, guest: Guest, markedBy: string): Promise<Youth> {
-  const id = await createYouth({ name: guest.name });
+  const id = await createYouth({ name: guest.name, ...(guest.phone ? { phone: guest.phone } : {}) });
   await markPresent(type, gatheringId, id, markedBy);
   await removeGuest(type, gatheringId, guest.id);
   return { id, name: guest.name, active: true, joinedAt: todayISO() };
@@ -56,12 +68,17 @@ export async function makeGuestAYouth(type: GatheringType, gatheringId: string, 
  * first, with ids made from the youth's, so running it again after a failure doesn't double them up.
  * Returns how many gatherings they were kept on.
  */
-export async function moveYouthToGuests(youth: Pick<Youth, "id" | "name">, addedBy: string): Promise<number> {
+export async function moveYouthToGuests(youth: Pick<Youth, "id" | "name" | "phone">, addedBy: string): Promise<number> {
   const attended = await getYouthAttendance(youth.id);
   await Promise.all(
     attended.map((a) => {
       const type: GatheringType = a.type === "meeting" ? "meetings" : "events";
-      const data: Omit<Guest, "id"> = { name: youth.name, addedBy, addedAt: new Date().toISOString() };
+      const data: Omit<Guest, "id"> = {
+        name: youth.name,
+        ...(youth.phone ? { phone: youth.phone } : {}),
+        addedBy,
+        addedAt: new Date().toISOString(),
+      };
       return setDoc(doc(db, guestsPath(type, a.id), `from-youth-${youth.id}`), data);
     })
   );

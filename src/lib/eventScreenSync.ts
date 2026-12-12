@@ -36,6 +36,7 @@ export function screenDocFor(event: ChurchEvent, excos: ExcoMember[], gamesOverl
         item: a.item,
         time: a.time,
         owner: a.owner,
+        externalOwner: a.externalOwner,
         category: a.category,
         title: a.title,
         description: a.description,

@@ -149,8 +149,9 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     router.push("/login");
   }
 
-  // The OBS overlay (/overlay/...) and the public big screen (/screen/...) are always shown bare, even if someone is signed in.
-  if (loading || !user || !exco || pathname.startsWith("/overlay") || pathname.startsWith("/screen")) {
+  // The OBS overlay (/overlay/...), the public big screen (/screen/...) and the usher check-in page (/checkin/...)
+  // are always shown bare, even if someone is signed in.
+  if (loading || !user || !exco || pathname.startsWith("/overlay") || pathname.startsWith("/screen") || pathname.startsWith("/checkin")) {
     return <>{children}</>;
   }
 

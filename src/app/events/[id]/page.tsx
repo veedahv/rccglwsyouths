@@ -41,6 +41,7 @@ import EventKaraokePanel from "@/components/EventKaraokePanel";
 import EventGamesPanel from "@/components/EventGamesPanel";
 import EventScreenCard from "@/components/EventScreenCard";
 import AttendanceChecklist from "@/components/AttendanceChecklist";
+import CheckInLink from "@/components/CheckInLink";
 import AgendaEditor, { remapNowIndex, type AgendaChange } from "@/components/AgendaEditor";
 import { screenOf } from "@/lib/eventScreen";
 import { screenDocFor, syncEventScreen } from "@/lib/eventScreenSync";
@@ -502,12 +503,20 @@ function EventDetailInner({ id }: { id: string }) {
             </Card>
 
             <Card title="Attendance">
+              {canEditEvent && (
+                <CheckInLink
+                  event={event}
+                  youths={youths}
+                  onChange={(key) => setEvent((current) => (current ? { ...current, checkInKey: key } : current))}
+                />
+              )}
               <AttendanceChecklist
                 gatheringType="events"
                 gatheringId={id}
                 people={youths}
                 canEdit={canEditEvent}
-                onYouthAdded={(y) => setYouths((prev) => [...prev, y])}
+                onYouthAdded={(y) => setYouths((prev) => (prev.some((x) => x.id === y.id) ? prev : [...prev, y]))}
+                checkInKey={event.checkInKey}
               />
             </Card>
           </div>
