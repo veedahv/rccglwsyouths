@@ -11,6 +11,8 @@ import {
   ReportLineItem,
 } from "@/lib/reports";
 import { downloadMonthlyReportPdf, downloadQuarterlyReportPdf } from "@/lib/reportPdf";
+import { generateAnnualReport } from "@/lib/annualReport";
+import { downloadAnnualReportPdf } from "@/lib/annualReportPdf";
 import { createTransaction } from "@/lib/transactions";
 import { saveOpeningBalance, openingTotal } from "@/lib/openingBalances";
 import { useAuth } from "@/lib/useAuth";
@@ -236,7 +238,7 @@ function FinanceInner() {
 
   // PDF export
   const [pdfNotes, setPdfNotes] = useState("");
-  const [downloading, setDownloading] = useState<"month" | "quarter" | null>(null);
+  const [downloading, setDownloading] = useState<"month" | "quarter" | "year" | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   async function refreshMonthly() {
@@ -281,6 +283,18 @@ function FinanceInner() {
     try {
       const quarterly = await generateQuarterlyReport(selYear, selQuarter);
       await downloadQuarterlyReportPdf(quarterly, { notes: pdfNotes });
+    } catch {
+      setPdfError("Couldn't create the PDF. Try again.");
+    } finally {
+      setDownloading(null);
+    }
+  }
+
+  async function handleDownloadYear() {
+    setDownloading("year");
+    setPdfError(null);
+    try {
+      await downloadAnnualReportPdf(await generateAnnualReport(year), { notes: pdfNotes });
     } catch {
       setPdfError("Couldn't create the PDF. Try again.");
     } finally {
@@ -430,6 +444,15 @@ function FinanceInner() {
         </div>
 
         {yearlyReport && <YearlySummaryCard report={yearlyReport} />}
+
+        {yearlyReport && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={handleDownloadYear} disabled={downloading !== null} className="btn-primary">
+              {downloading === "year" ? "Preparing…" : `Download ${year} year-end report (PDF)`}
+            </button>
+            <span className="text-xs text-muted">The whole year, with every event and contribution drive. Uses the notes box below if you fill it in.</span>
+          </div>
+        )}
 
         {yearlyReport && (
           <OpeningBalanceCard

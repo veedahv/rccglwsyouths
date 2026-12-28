@@ -19,6 +19,7 @@ export interface ReportLineItem {
   payer?: string; // dues only: who paid
   months?: string[]; // dues only: the "yyyy-MM" months this payment covers
   note?: string; // optional note (shown in the Notes column)
+  source?: "event"; // set when this is an event settling up with the purse, not a plain transaction
 }
 
 export interface MonthlyReport {
@@ -165,6 +166,7 @@ async function collectFlows(): Promise<FlowMaps> {
         amount: -s.net,
         kind: "expense",
         note: detail,
+        source: "event",
       });
     } else {
       (otherIncomeLineItemsByMonth[month] ??= []).push({
@@ -173,6 +175,7 @@ async function collectFlows(): Promise<FlowMaps> {
         amount: s.net,
         kind: "income",
         note: detail,
+        source: "event",
       });
     }
   }
@@ -272,7 +275,17 @@ export async function generateQuarterlyReport(year: number, quarter: 1 | 2 | 3 |
 
 /** Year-level summary for the financial report page: total dues, incoming, outgoing, and ending balance. */
 export async function generateYearlyReport(year: number): Promise<YearlyReport> {
+  return buildYearlyReport(await collectFlows(), year);
+}
+
+/** The year's summary plus its twelve monthly reports, from one Firestore pass (used by the year-end PDF). */
+export async function generateYearWithMonths(year: number): Promise<{ summary: YearlyReport; months: MonthlyReport[] }> {
   const flows = await collectFlows();
+  const months = Array.from({ length: 12 }, (_, i) => buildMonthlyReport(flows, `${year}-${String(i + 1).padStart(2, "0")}`));
+  return { summary: buildYearlyReport(flows, year), months };
+}
+
+function buildYearlyReport(flows: FlowMaps, year: number): YearlyReport {
   const yearPrefix = String(year);
   const monthsInYear = flows.allMonths.filter((m) => m.startsWith(yearPrefix));
 

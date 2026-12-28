@@ -1,5 +1,13 @@
 /** Shared display helpers — money and dates. */
 
+/** "AKANDE FAVOUR" or "akande favour" becomes "Akande Favour". Handles hyphens and apostrophes ("Ade-Bayo", "O'Neil"). */
+export function capitalizeName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/(^|[\s\-'’])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
 export function naira(n: number): string {
   return `₦${n.toLocaleString()}`;
 }

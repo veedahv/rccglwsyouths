@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KIND_HELP, KIND_LABEL, MONTH_NAMES, type ProgrammeInput } from "@/lib/programmes";
+import { KIND_HELP, KIND_LABEL, MONTH_NAMES, parseDays, type ProgrammeInput } from "@/lib/programmes";
 import NamePicker from "./NamePicker";
 import { Field, Notice } from "./ui";
 import type { Programme, ProgrammeKind, ProgrammePart } from "@/types";
@@ -31,6 +31,7 @@ export default function ProgrammeForm({ initial, defaultYear, defaultSuggestedBy
   const [idea, setIdea] = useState(initial?.idea ?? "");
   const [year, setYear] = useState(initial?.year ?? defaultYear);
   const [month, setMonth] = useState<number | null>(initial?.month ?? null);
+  const [daysText, setDaysText] = useState((initial?.days ?? []).join(" & "));
   const [timeNote, setTimeNote] = useState(initial?.timeNote ?? "");
   const [budget, setBudget] = useState(initial?.estimatedBudget ? String(initial.estimatedBudget) : "");
   const [suggestedBy, setSuggestedBy] = useState(initial ? initial.suggestedBy ?? initial.createdByName : defaultSuggestedBy ?? "");
@@ -53,6 +54,15 @@ export default function ProgrammeForm({ initial, defaultYear, defaultSuggestedBy
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
+    let days: number[] = [];
+    if (month && daysText.trim()) {
+      const read = parseDays(daysText, year, month);
+      if ("error" in read) {
+        setError(read.error);
+        return;
+      }
+      days = read.days;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -71,6 +81,7 @@ export default function ProgrammeForm({ initial, defaultYear, defaultSuggestedBy
         idea,
         year,
         month,
+        days,
         timeNote,
         estimatedBudget: budget ? Math.max(0, Number(budget)) || null : null,
       });
@@ -119,11 +130,11 @@ export default function ProgrammeForm({ initial, defaultYear, defaultSuggestedBy
         </div>
       </fieldset>
 
-      <Field label="The idea" hint="What is it, and why should we do it? A few lines is plenty.">
+      <Field label="Programme description" hint="What is it, and why should we do it? A few lines is plenty.">
         <textarea value={idea} onChange={(e) => setIdea(e.target.value)} rows={4} className="input" />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Year">
           <select value={year} onChange={(e) => setYear(Number(e.target.value))} className="input">
             {years.map((y) => (
@@ -147,10 +158,20 @@ export default function ProgrammeForm({ initial, defaultYear, defaultSuggestedBy
             ))}
           </select>
         </Field>
+        <Field label="Day(s) (optional)" hint={month ? "e.g. 30, or 17 & 18 for two days." : "Pick a month first."}>
+          <input
+            value={daysText}
+            onChange={(e) => setDaysText(e.target.value)}
+            disabled={!month}
+            inputMode="numeric"
+            placeholder="30"
+            className="input"
+          />
+        </Field>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Theme (optional)" hint="e.g. “A Sound of Heaven”.">
+        <Field label="Programme focus / theme (optional)" hint="e.g. “Prayer and spiritual retreat” or “A Sound of Heaven”.">
           <input value={theme} onChange={(e) => setTheme(e.target.value)} className="input" />
         </Field>
         <Field label="Who is it for? (optional)" hint="e.g. youths, teenagers, children, the whole church.">

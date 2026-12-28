@@ -42,6 +42,43 @@ export function suggestedByOf(p: Pick<Programme, "suggestedBy" | "createdByName"
   return p.suggestedBy?.trim() || p.createdByName;
 }
 
+/**
+ * Reads days typed as "30", "17 & 18" or "17, 18" for a month of a year. Returns the sorted days, or an error
+ * message when something is not a real date (e.g. 30 February).
+ */
+export function parseDays(text: string, year: number, month: number): { days: number[] } | { error: string } {
+  const parts = text.split(/[,&/]|\band\b/i).map((s) => s.trim()).filter(Boolean);
+  const inMonth = new Date(year, month, 0).getDate();
+  const days: number[] = [];
+  for (const part of parts) {
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 1 || n > inMonth) return { error: `"${part}" is not a day in ${MONTH_NAMES[month - 1]} ${year} (1 to ${inMonth}).` };
+    if (!days.includes(n)) days.push(n);
+  }
+  return { days: days.sort((a, b) => a - b) };
+}
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Sat 30 Jan", or "Sat 17 & Sun 18 Jul" for a two-day programme. Empty when no day is fixed. */
+export function daysLabel(p: Pick<Programme, "year" | "month" | "days">, long = false): string {
+  if (!p.month || !p.days?.length) return "";
+  const month = long ? MONTH_NAMES[p.month - 1] : MONTH_NAMES[p.month - 1].slice(0, 3);
+  const days = p.days.map((d) => `${WEEKDAY_SHORT[new Date(p.year, p.month! - 1, d).getDay()]} ${d}`);
+  return `${days.join(" & ")} ${month}`;
+}
+
+/** The first fixed day as YYYY-MM-DD, or null. */
+export function firstDateOf(p: Pick<Programme, "year" | "month" | "days">): string | null {
+  if (!p.month || !p.days?.length) return null;
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.days[0]).padStart(2, "0")}`;
+}
+
+/** Where it falls in the year: the date when fixed, else the month, else "To be decided". */
+export function whenOf(p: Pick<Programme, "year" | "month" | "days">, long = false): string {
+  return daysLabel(p, long) || (p.month ? MONTH_NAMES[p.month - 1] : "To be decided");
+}
+
 /** How many times a year it would hold (at least once). */
 export function timesOf(p: Pick<Programme, "timesPerYear">): number {
   return p.timesPerYear && p.timesPerYear > 1 ? Math.floor(p.timesPerYear) : 1;
@@ -67,6 +104,7 @@ export interface ProgrammeInput {
   idea: string;
   year: number;
   month: number | null; // null = not decided yet
+  days: number[]; // day(s) of the month, empty = date not fixed (needs a month)
   timeNote: string;
   estimatedBudget: number | null;
 }
@@ -84,6 +122,7 @@ function cleanInput(input: ProgrammeInput) {
     kind: input.kind,
     year: input.year,
     month: input.month,
+    ...(input.month && input.days.length ? { days: input.days } : {}),
     ...(input.suggestedBy.trim() ? { suggestedBy: input.suggestedBy.trim() } : {}),
     ...(input.theme.trim() ? { theme: input.theme.trim() } : {}),
     ...(input.audience.trim() ? { audience: input.audience.trim() } : {}),
@@ -105,7 +144,7 @@ export async function listProgrammes(year: number): Promise<Programme[]> {
   const snap = await getDocs(query(collection(db, "programmes"), where("year", "==", year)));
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<Programme, "id">) }))
-    .sort((a, b) => (a.month ?? 99) - (b.month ?? 99) || a.createdAt.localeCompare(b.createdAt));
+    .sort((a, b) => (a.month ?? 99) - (b.month ?? 99) || (a.days?.[0] ?? 99) - (b.days?.[0] ?? 99) || a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function createProgramme(
@@ -142,6 +181,7 @@ export async function updateProgramme(id: string, input: ProgrammeInput): Promis
     notes: input.notes.trim(),
     year: input.year,
     month: input.month,
+    days: input.month ? input.days : [],
     idea: input.idea.trim(),
     timeNote: input.timeNote.trim(),
     estimatedBudget: input.estimatedBudget && input.estimatedBudget > 0 ? input.estimatedBudget : null,
@@ -164,6 +204,17 @@ export async function setProgrammeStatus(
 
 export async function deleteProgramme(id: string): Promise<void> {
   await deleteDoc(doc(db, "programmes", id));
+}
+
+/** Deletes every programme planned for `year`, in batches. Events already made from programmes are left alone. */
+export async function deleteAllProgrammes(year: number): Promise<number> {
+  const snap = await getDocs(query(collection(db, "programmes"), where("year", "==", year)));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+  return snap.size;
 }
 
 /**
@@ -226,7 +277,7 @@ export function budgetLabel(p: Pick<Programme, "estimatedBudget">): string | nul
 /* ------------------------------------------------------------------ */
 
 export const BULK_FORMAT =
-  "title | kind | month | times a year | suggested by | to be handled by | budget each time | idea | outline | things to settle | attached to | held together with";
+  "title | kind | month | times a year | suggested by | to be handled by | budget each time | idea | outline | things to settle | attached to | held together with | day(s) | programme focus";
 
 export const BULK_EXAMPLE =
   "Prayer Conference | major | | 3 | Bro Favour | Sis Bunmi | | Extended time of prayer over three days | Day 1: Worship and intercession; Day 2: Teaching on prayer | Venue and funds";
@@ -262,7 +313,7 @@ function monthFrom(text: string): number | null | undefined {
 }
 
 /**
- * Reads pasted lines, one programme per line, with the fields separated by "|" in the order of BULK_FORMAT.
+ * Reads pasted lines, one programme per line, with the fields separated by "|" in the order of BULK_FORMAT (the day(s), like "17 & 18", and the programme focus come last; the idea field is the description).
  * Only the title is needed. Blank lines, lines starting with "#" and a header line starting "title" are
  * skipped. The outline is its parts separated by ";", each optionally "Title: what it covers".
  */
@@ -282,6 +333,13 @@ export function parseProgrammeBulk(text: string, year: number, existingTitles: s
     if (!Number.isInteger(times) || times < 1 || times > 52) return problems.push({ line: index + 1, text: line, reason: `"${f[3]}" is not a number of times a year.` });
     const budget = f[6] ? Number(f[6].replace(/[₦,\s]/g, "")) : null;
     if (budget !== null && (!Number.isFinite(budget) || budget < 0)) return problems.push({ line: index + 1, text: line, reason: `"${f[6]}" is not an amount.` });
+    let days: number[] = [];
+    if (f[12]) {
+      if (!month) return problems.push({ line: index + 1, text: line, reason: "A day needs a month too." });
+      const read = parseDays(f[12], year, month);
+      if ("error" in read) return problems.push({ line: index + 1, text: line, reason: read.error });
+      days = read.days;
+    }
     const parts: ProgrammePart[] = (f[8] ?? "")
       .split(";")
       .map((s) => s.trim())
@@ -297,6 +355,7 @@ export function parseProgrammeBulk(text: string, year: number, existingTitles: s
       kind,
       year,
       month,
+      days,
       timesPerYear: times,
       suggestedBy: f[4] ?? "",
       handledBy: f[5] ?? "",
@@ -304,7 +363,7 @@ export function parseProgrammeBulk(text: string, year: number, existingTitles: s
       idea: f[7] ?? "",
       parts,
       notes: f[9] ?? "",
-      theme: "",
+      theme: f[13] ?? "",
       audience: "",
       timeNote: "",
       partOf: "",

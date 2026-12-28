@@ -3,7 +3,7 @@
 import { ConfirmDialog } from "@/components/Modal";
 import { useState } from "react";
 import Link from "next/link";
-import { KIND_LABEL, MONTH_NAMES, STATUS_LABEL, suggestedByOf, timesOf, type ProgrammeInput } from "@/lib/programmes";
+import { KIND_LABEL, MONTH_NAMES, STATUS_LABEL, daysLabel, firstDateOf, suggestedByOf, timesOf, type ProgrammeInput } from "@/lib/programmes";
 import { formatDate, naira } from "@/lib/format";
 import ProgrammeForm from "./ProgrammeForm";
 import { Badge, Field, Notice, type Tone } from "./ui";
@@ -67,9 +67,9 @@ export default function ProgrammeCard({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // Event form defaults: the suggested month's 1st (the team picks the real day).
+  // Event form defaults: the fixed day if there is one, else the suggested month's 1st (the team picks the real day).
   const [evTitle, setEvTitle] = useState(p.title);
-  const [evDate, setEvDate] = useState(`${p.year}-${String(p.month ?? 1).padStart(2, "0")}-01`);
+  const [evDate, setEvDate] = useState(firstDateOf(p) ?? `${p.year}-${String(p.month ?? 1).padStart(2, "0")}-01`);
   const [evTheme, setEvTheme] = useState(p.theme ?? "");
 
   // A suggester can tweak or withdraw their own idea until it's decided.
@@ -102,7 +102,8 @@ export default function ProgrammeCard({
   }
 
   const summary = [
-    showMonth ? (p.month ? MONTH_NAMES[p.month - 1] : "Month not decided") : null,
+    // A fixed date already names the month; otherwise show the month when the view isn't grouped by it.
+    daysLabel(p) || (showMonth ? (p.month ? MONTH_NAMES[p.month - 1] : "Month not decided") : null),
     showKind && p.kind ? KIND_LABEL[p.kind] : null,
     timesOf(p) > 1 ? `${timesOf(p)} times a year` : null,
     p.timeNote,

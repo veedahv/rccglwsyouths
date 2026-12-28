@@ -416,6 +416,7 @@ export interface Programme {
   notes?: string; // concerns, things to settle, who to invite…
   year: number; // the year it's planned for
   month?: number | null; // 1–12 suggested month; null/absent = not decided yet
+  days?: number[]; // day(s) of that month once fixed, e.g. [30] or [17, 18] for a two-day programme; absent = date not fixed
   timeNote?: string; // free-text timeline, e.g. "Two-day retreat, late March"
   estimatedBudget?: number | null; // ₦, rough figure for one time while still an idea (times timesPerYear for the year)
   status: ProgrammeStatus;

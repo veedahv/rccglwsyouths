@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   listProgrammes,
@@ -12,13 +12,16 @@ import {
   updateProgramme,
   setProgrammeStatus,
   deleteProgramme,
+  deleteAllProgrammes,
   createEventFromProgramme,
   KIND_LABEL,
   MONTH_NAMES,
   STATUS_LABEL,
   yearBudgetOf,
+  daysLabel,
   groupAttached,
   togetherOf,
+  timesOf,
   monthOf,
   suggestedByOf,
   type ProgrammeGroup,
@@ -28,16 +31,16 @@ import { listEvents } from "@/lib/events";
 import { listExcos } from "@/lib/excos";
 import { downloadPlannerCsv, downloadProposalPdf, plannerUpdateText, type ProposalOptions } from "@/lib/plannerExport";
 import { useAuth } from "@/lib/useAuth";
-import { formatDate, naira } from "@/lib/format";
+import { capitalizeName, formatDate, naira } from "@/lib/format";
 import { formatPersonName } from "@/lib/formatName";
 import RequireAuth from "@/components/RequireAuth";
 import ProgrammeForm from "@/components/ProgrammeForm";
 import ProgrammeCard from "@/components/ProgrammeCard";
 import YearReviewCard from "@/components/YearReviewCard";
-import { Page, PageHeader, Card, Stat, Loading, EmptyState, Notice } from "@/components/ui";
+import { Page, PageHeader, Card, Stat, Loading, EmptyState, Notice, Badge } from "@/components/ui";
 import type { ChurchEvent, Programme, ProgrammeKind, ProgrammeStatus } from "@/types";
 
-type View = "months" | "kind" | "people" | "status";
+type View = "months" | "table" | "kind" | "people" | "status";
 
 const KIND_ORDER: ProgrammeKind[] = ["major", "side", "fellowship"];
 
@@ -65,16 +68,19 @@ function PlannerInner() {
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | ProgrammeKind>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | ProgrammeStatus>("all");
-  const [panel, setPanel] = useState<"bulk" | "download" | null>(null);
+  const [panel, setPanel] = useState<"bulk" | "download" | "clear" | null>(null);
   // The excos, to suggest names in "Suggested by" and "To be handled by".
   const [people, setPeople] = useState<{ name: string; note?: string }[]>([]);
+  // Exco members who can sign the proposal letter, with the role they are known by (e.g. Youth Minister).
+  const [signable, setSignable] = useState<{ name: string; title?: string }[]>([]);
+  const [signers, setSigners] = useState<{ name: string; title?: string }[]>([]);
   const [bulkText, setBulkText] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
   // Two kinds of download: a proposal for the pastors to approve (a PDF), and a short update for the exco group chat.
   // Who suggested what is off for the proposal and on for the group, but either can be changed.
   const [dlKind, setDlKind] = useState<"proposal" | "update">("proposal");
-  const [dl, setDl] = useState<Omit<ProposalOptions, "year">>({ includeSuggestedBy: false, includeDetails: true, includeDeclined: false, approvalBoxes: true });
+  const [dl, setDl] = useState<Omit<ProposalOptions, "year">>({ includeSuggestedBy: false, includeDetails: false, includeDeclined: false, approvalBoxes: true });
   const [dlBusy, setDlBusy] = useState(false);
   const [dlError, setDlError] = useState<string | null>(null);
   const [updateEdited, setUpdateEdited] = useState<string | null>(null); // the message after the person edited it
@@ -84,7 +90,7 @@ function PlannerInner() {
     setDlKind(kind);
     setUpdateEdited(null);
     setDl(kind === "proposal"
-      ? { includeSuggestedBy: false, includeDetails: true, includeDeclined: false, approvalBoxes: true }
+      ? { includeSuggestedBy: false, includeDetails: false, includeDeclined: false, approvalBoxes: true }
       : { includeSuggestedBy: true, includeDetails: false, includeDeclined: false, approvalBoxes: false });
   }
 
@@ -115,19 +121,37 @@ function PlannerInner() {
 
   useEffect(() => {
     listExcos({ activeOnly: true })
-      .then((list) =>
+      .then((list) => {
+        setSignable(list.map((e) => ({ name: capitalizeName(e.name), title: e.title ? capitalizeName(e.title) : undefined })).sort((a, b) => a.name.localeCompare(b.name)));
         setPeople(
           list
-            .map((e) => ({ name: formatPersonName(e.name, e.gender), note: e.title || e.unit || undefined }))
+            .map((e) => ({ name: formatPersonName(capitalizeName(e.name), e.gender), note: e.title || e.unit || undefined }))
             .sort((a, b) => a.name.localeCompare(b.name))
-        )
-      )
+        );
+      })
       .catch(() => {
         // Names can still be typed without the list.
       });
   }, []);
 
   const bulk = useMemo(() => parseProgrammeBulk(bulkText, year, programmes.map((p) => p.title)), [bulkText, year, programmes]);
+
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
+
+  async function handleClear() {
+    setClearBusy(true);
+    setClearError(null);
+    try {
+      await deleteAllProgrammes(year);
+      setPanel(null);
+      await refresh();
+    } catch {
+      setClearError("Couldn't clear them. Check your connection and try again.");
+    } finally {
+      setClearBusy(false);
+    }
+  }
 
   async function handleBulk() {
     if (!user || bulk.items.length === 0) return;
@@ -149,7 +173,7 @@ function PlannerInner() {
     setDlBusy(true);
     setDlError(null);
     try {
-      const options = { year, ...dl };
+      const options = { year, ...dl, signedBy: signers };
       if (format === "pdf") await downloadProposalPdf(programmes, options);
       else downloadPlannerCsv(programmes, options);
     } catch {
@@ -326,6 +350,11 @@ function PlannerInner() {
             <button onClick={() => setPanel((p) => (p === "bulk" ? null : "bulk"))} className="btn-secondary" aria-expanded={panel === "bulk"}>
               Bulk add
             </button>
+            {canManage && programmes.length > 0 && (
+              <button onClick={() => setPanel((p) => (p === "clear" ? null : "clear"))} className="btn-secondary" aria-expanded={panel === "clear"}>
+                Clear all
+              </button>
+            )}
             <button onClick={() => setShowForm((s) => !s)} className={showForm ? "btn-secondary" : "btn-primary"}>
               {showForm ? "Cancel" : "Suggest a programme"}
             </button>
@@ -383,8 +412,49 @@ function PlannerInner() {
                 }}
                 className="h-4 w-4 accent-rccg-green-600"
               />
-              {dlKind === "proposal" ? "Include the idea, outline and things to settle" : "Include a line about each idea"}
+              {dlKind === "proposal" ? "Include the programme details (description, outline, things to settle). Only if the pastors ask, as it makes the document much longer" : "Include a line about each idea"}
             </label>
+            {dlKind === "proposal" && (
+              <div className="rounded-lg border border-line p-3">
+                <label htmlFor="signer-select" className="mb-1 block text-sm font-medium text-ink">
+                  Who is signing the letter?
+                </label>
+                <select
+                  id="signer-select"
+                  value=""
+                  onChange={(e) => {
+                    const pick = signable.find((s) => s.name === e.target.value);
+                    if (pick) setSigners((cur) => [...cur, pick]);
+                  }}
+                  className="input"
+                >
+                  <option value="">{signers.length ? "Add another signer…" : "Choose from the exco…"}</option>
+                  {signable
+                    .filter((s) => !signers.some((x) => x.name === s.name))
+                    .map((s) => (
+                      <option key={s.name} value={s.name}>
+                        {s.name}
+                        {s.title ? ` (${s.title})` : ""}
+                      </option>
+                    ))}
+                </select>
+                {signers.length > 0 ? (
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {signers.map((s) => (
+                      <li key={s.name} className="flex items-center gap-1 rounded-full bg-rccg-purple-50 px-3 py-1 text-xs text-rccg-purple-800">
+                        {s.name}
+                        {s.title ? ` (${s.title})` : ""}
+                        <button onClick={() => setSigners((cur) => cur.filter((x) => x.name !== s.name))} className="ml-1 font-bold" aria-label={`Remove ${s.name}`}>
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-muted">If nobody is chosen, the letter is signed &ldquo;The Youth Executive Committee&rdquo;.</p>
+                )}
+              </div>
+            )}
             {dlKind === "proposal" && (
               <label className="flex cursor-pointer items-center gap-2">
                 <input
@@ -393,7 +463,7 @@ function PlannerInner() {
                   onChange={(e) => setDl({ ...dl, approvalBoxes: e.target.checked })}
                   className="h-4 w-4 accent-rccg-green-600"
                 />
-                Add approve / not approve boxes and signature lines
+                Add the decision box and signature lines at the end
               </label>
             )}
             <label className="flex cursor-pointer items-center gap-2">
@@ -457,6 +527,20 @@ function PlannerInner() {
         </Card>
       )}
 
+      {panel === "clear" && (
+        <Card title={`Clear the ${year} plan?`} description={`This deletes all ${programmes.length} programme${programmes.length === 1 ? "" : "s"} planned for ${year}, with their approvals and notes. It can't be undone. Events already made from approved programmes are not touched.`} className="mb-6">
+          {clearError && <Notice tone="error">{clearError}</Notice>}
+          <div className="mt-3 flex gap-2">
+            <button disabled={clearBusy} onClick={handleClear} className="btn-danger">
+              {clearBusy ? "Clearing…" : `Yes, delete all ${programmes.length}`}
+            </button>
+            <button disabled={clearBusy} onClick={() => setPanel(null)} className="btn-secondary">
+              Cancel
+            </button>
+          </div>
+        </Card>
+      )}
+
       {panel === "bulk" && (
         <Card
           title="Add many programmes at once"
@@ -464,7 +548,7 @@ function PlannerInner() {
           className="mb-6"
         >
           <p className="mb-2 text-xs text-muted">
-            Format: <code>{BULK_FORMAT}</code>. Only the title is needed. Kind is major, side or fellowship. Separate the outline&rsquo;s parts with
+            Format: <code>{BULK_FORMAT}</code>. Only the title is needed. Kind is major, side or fellowship. The &ldquo;idea&rdquo; field is the programme description. After the links come the day(s) in that month, like <code>30</code> or <code>17 &amp; 18</code>, and the programme focus. Separate the outline&rsquo;s parts with
             semicolons, and write each as <code>Title: what it covers</code>. &ldquo;Attached to&rdquo; and &ldquo;held together with&rdquo; are the titles of other programmes (several, for together with, separated by semicolons).
           </p>
           <textarea
@@ -491,7 +575,7 @@ function PlannerInner() {
                   {bulk.items.map((it, i) => (
                     <li key={i}>
                       <span className="text-ink">{it.title}</span>
-                      {it.month ? ` · ${MONTH_NAMES[it.month - 1]}` : ""}
+                      {it.month ? ` · ${it.days.length ? daysLabel({ year, month: it.month, days: it.days }) : MONTH_NAMES[it.month - 1]}` : ""}
                       {it.timesPerYear > 1 ? ` · ${it.timesPerYear} times a year` : ""}
                       {it.suggestedBy ? ` · suggested by ${it.suggestedBy}` : ""}
                       {it.handledBy ? ` · handled by ${it.handledBy}` : ""}
@@ -622,6 +706,7 @@ function PlannerInner() {
 
           <div role="tablist" aria-label="How to group the plan" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
             {viewTab("months", "By month")}
+            {viewTab("table", "Table")}
             {viewTab("kind", "By kind")}
             {viewTab("people", "By person")}
             {viewTab("status", "By status")}
@@ -640,6 +725,8 @@ function PlannerInner() {
               otherEvents={filtersOn ? [] : otherEvents}
               renderGroup={(g) => renderGroup(g, false)}
             />
+          ) : view === "table" ? (
+            <TableView programmes={shown} all={programmes} renderCard={(p) => renderCard(p, false)} />
           ) : view === "kind" ? (
             <div className="space-y-8">
               {[...KIND_ORDER, "none" as const].map((kind) => {
@@ -690,6 +777,101 @@ function PlannerInner() {
         </>
       )}
     </Page>
+  );
+}
+
+const STATUS_BADGE: Record<ProgrammeStatus, "amber" | "green" | "gray"> = { suggested: "amber", approved: "green", declined: "gray" };
+
+// The whole plan as one table, in date order. A programme with no month or no day is still a row; it says so.
+function TableView({
+  programmes,
+  all,
+  renderCard,
+}: {
+  programmes: Programme[];
+  all: Programme[];
+  renderCard: (p: Programme) => React.ReactNode;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const rows = [...programmes].sort(
+    (a, b) =>
+      (monthOf(a, all) ?? 99) - (monthOf(b, all) ?? 99) ||
+      (a.days?.[0] ?? 99) - (b.days?.[0] ?? 99) ||
+      a.createdAt.localeCompare(b.createdAt)
+  );
+  if (rows.length === 0) return <p className="text-sm text-muted">No programmes match.</p>;
+  const total = rows.filter((p) => p.status !== "declined").reduce((sum, p) => sum + yearBudgetOf(p), 0);
+
+  return (
+    <div className="card overflow-x-auto !p-0">
+      <table className="w-full min-w-[44rem] text-left text-sm">
+        <thead className="bg-rccg-purple-50 text-xs uppercase tracking-wide text-rccg-purple-800">
+          <tr>
+            <th className="px-3 py-2 font-semibold">Month</th>
+            <th className="px-3 py-2 font-semibold">Date</th>
+            <th className="px-3 py-2 font-semibold">Programme</th>
+            <th className="px-3 py-2 font-semibold">Kind</th>
+            <th className="px-3 py-2 font-semibold">Handled by</th>
+            <th className="px-3 py-2 text-right font-semibold">Budget / year</th>
+            <th className="px-3 py-2 font-semibold">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p, i) => {
+            const month = monthOf(p, all);
+            const prev = i > 0 ? monthOf(rows[i - 1], all) : undefined;
+            const parent = p.partOf ? all.find((o) => o.id === p.partOf) : undefined;
+            const open = openId === p.id;
+            const budget = yearBudgetOf(p);
+            return (
+              <Fragment key={p.id}>
+                <tr
+                  onClick={() => setOpenId(open ? null : p.id)}
+                  className={`cursor-pointer border-t border-line hover:bg-rccg-purple-50/50 ${i > 0 && month !== prev ? "border-t-2 border-t-rccg-purple-200" : ""}`}
+                  aria-expanded={open}
+                >
+                  <td className="px-3 py-2 font-medium text-rccg-purple-800">{i === 0 || month !== prev ? (month ? MONTH_NAMES[month - 1] : "Not decided") : ""}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {p.month && p.days?.length ? daysLabel(p).replace(/ [A-Z][a-z]{2}$/, "") : <span className="text-muted">{month ? (p.month ? "To be fixed" : "With " + (parent?.title ?? "its programme")) : "—"}</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="font-medium">{p.title}</span>
+                    {timesOf(p) > 1 && <span className="text-muted"> · {timesOf(p)} times a year</span>}
+                    {parent && <span className="block text-xs text-muted">Attached to {parent.title}</span>}
+                  </td>
+                  <td className="px-3 py-2 text-muted">{p.kind ? KIND_LABEL[p.kind] : "—"}</td>
+                  <td className="px-3 py-2 text-muted">{p.handledBy || "—"}</td>
+                  <td className="num px-3 py-2 text-right">{budget ? naira(budget) : <span className="text-muted">—</span>}</td>
+                  <td className="px-3 py-2">
+                    <Badge tone={STATUS_BADGE[p.status]} dot>
+                      {STATUS_LABEL[p.status]}
+                    </Badge>
+                  </td>
+                </tr>
+                {open && (
+                  <tr className="bg-mist/50">
+                    <td colSpan={7} className="px-3 py-3">
+                      {renderCard(p)}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+        {total > 0 && (
+          <tfoot>
+            <tr className="border-t-2 border-line bg-rccg-purple-50/60 font-semibold">
+              <td colSpan={5} className="px-3 py-2 text-right text-xs uppercase tracking-wide text-rccg-purple-800">
+                Rough total (not declined)
+              </td>
+              <td className="num px-3 py-2 text-right">{naira(total)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
   );
 }
 

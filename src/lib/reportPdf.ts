@@ -158,7 +158,7 @@ function drawNairaGlyph(doc: jsPDF, x: number, baselineY: number, fontSizePt: nu
  * before the digits. Inherits the doc's current font and size, and draws
  * text and glyph in the same `color`.
  */
-function drawAmount(doc: jsPDF, amount: number, rightX: number, y: number, color: RGB = INK) {
+export function drawAmount(doc: jsPDF, amount: number, rightX: number, y: number, color: RGB = INK) {
   const fontSizePt = doc.getFontSize();
   const fontSizeMm = fontSizePt * PT_TO_MM;
   const numberStr = money(amount);
